@@ -1,0 +1,31 @@
+## Contents
+
+- {{ snapshot.object_count }} card objects
+{% if snapshot.client_data is defined and snapshot.client_data is not none %}
+- {{ snapshot.client_data.card_styles.record_count }} card styles
+- {{ snapshot.client_data.image_names.record_count }} store image records
+{% endif %}
+{% if snapshot.animated_avatars is defined and snapshot.animated_avatars is not none %}
+- {{ snapshot.animated_avatars.rendered_count }} rendered animated avatars (of {{ snapshot.animated_avatars.definition_count }} total definitions)
+  - Missing textures: {{ snapshot.animated_avatars.missing_count }}
+  - Unsupported effects: {{ snapshot.animated_avatars.unsupported_count }}
+{% endif %}
+{% if snapshot.artwork is defined and snapshot.artwork is not none %}
+- Artwork configuration
+{% endif %}
+{% if comparison is defined and comparison is not none %}
+
+### Changes since `{{ comparison.baseline_tag }}`
+
+| Records | Added | Updated | Removed |
+| --- | ---: | ---: | ---: |
+| Catalog | {{ comparison.catalog.added }} | {{ comparison.catalog.updated }} | {{ comparison.catalog.removed }} |
+{% if comparison.card_styles is defined and comparison.card_styles is not none %}
+| Card styles | {{ comparison.card_styles.added }} | {{ comparison.card_styles.updated }} | {{ comparison.card_styles.removed }} |
+{% endif %}
+{% if comparison.store_images is defined and comparison.store_images is not none %}
+| Store images | {{ comparison.store_images.added }} | {{ comparison.store_images.updated }} | {{ comparison.store_images.removed }} |
+{% endif %}
+
+See `release-diff.patch` for the changed records in unified diff format.
+{% endif %}

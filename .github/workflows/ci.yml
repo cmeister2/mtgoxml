@@ -125,9 +125,45 @@ jobs:
       - name: Build the exporter
         run: cargo build --locked --release -p mtgoxml-export
       - name: Capture the current MTGO manifests
+        id: manifest
         run: target/release/mtgoxml-export probe snapshot
       - name: Generate JSON Lines and store image URLs
         run: target/release/mtgoxml-export export-jsonl snapshot
+      - name: Check the patch against the previous published snapshot
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CURRENT_TAG: ${{ steps.manifest.outputs.tag }}
+        run: |
+          comparison=$(mktemp -d "$RUNNER_TEMP/mtgoxml-comparison.XXXXXX")
+          baseline="$comparison/baseline"
+          baseline_tag=$(
+            target/release/mtgoxml-export download latest "$baseline" \
+              --repo "$GITHUB_REPOSITORY" --exclude "$CURRENT_TAG"
+          )
+          if [[ -z "$baseline_tag" ]]; then
+            echo "No previous published MTGO data release."
+            exit 0
+          fi
+          echo "Comparing $baseline_tag with $CURRENT_TAG."
+
+          diff_asset=release-diff.patch
+          target/release/mtgoxml-export diff "$baseline" snapshot "snapshot/$diff_asset" \
+            > "$comparison/diff-summary.json"
+          files=(card-data.jsonl card-styles.jsonl digital-object-image-names.jsonl)
+          for file in "${files[@]}"; do
+            if [[ -f "$baseline/$file.gz" ]]; then
+              gzip -dc "$baseline/$file.gz" > "$baseline/$file"
+            fi
+          done
+          patch --batch --forward --binary --fuzz=0 -p1 -d "$baseline" -i "$PWD/snapshot/$diff_asset"
+          for file in "${files[@]}"; do
+            gzip -dc "snapshot/$file.gz" | cmp "$baseline/$file" -
+          done
+          cmp "$baseline/snapshot.json" snapshot/snapshot.json
+          target/release/mtgoxml-export release-notes snapshot --comparison "$comparison/diff-summary.json" \
+            > snapshot/release-notes.md
+          (cd snapshot && sha256sum "$diff_asset" >> SHA256SUMS)
       - name: Upload generated data and source metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -145,6 +181,7 @@ jobs:
             snapshot/CardStyle.xml
             snapshot/DigitalObjectImageNames.xml
             snapshot/SHA256SUMS
+            snapshot/release-diff.patch
             snapshot/release-notes.md
 
   release:

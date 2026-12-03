@@ -62,6 +62,33 @@ jobs:
       - name: Download, validate, and export card data
         if: steps.release.outputs.id == ''
         run: target/release/mtgoxml-export export snapshot
+      - name: Compare with the previous published snapshot
+        if: steps.release.outputs.id == ''
+        id: comparison
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CURRENT_TAG: ${{ steps.manifest.outputs.tag }}
+        run: |
+          comparison_directory=$(mktemp -d "$RUNNER_TEMP/mtgoxml-baseline.XXXXXX")
+          baseline_directory="$comparison_directory/snapshot"
+          baseline_tag=$(
+            target/release/mtgoxml-export download latest "$baseline_directory" \
+              --repo "$GITHUB_REPOSITORY" --exclude "$CURRENT_TAG"
+          )
+          if [[ -z "$baseline_tag" ]]; then
+            echo "No previous published MTGO data release."
+            exit 0
+          fi
+
+          diff_asset=release-diff.patch
+          target/release/mtgoxml-export diff "$baseline_directory" snapshot "snapshot/$diff_asset" \
+            > "$comparison_directory/diff-summary.json"
+          target/release/mtgoxml-export release-notes snapshot --comparison "$comparison_directory/diff-summary.json" \
+            > snapshot/release-notes.md.tmp
+          mv snapshot/release-notes.md.tmp snapshot/release-notes.md
+          (cd snapshot && sha256sum "$diff_asset" >> SHA256SUMS)
+          echo "asset=snapshot/$diff_asset" >> "$GITHUB_OUTPUT"
       - name: Publish completed snapshot
         if: steps.release.outputs.id == ''
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
@@ -85,3 +112,4 @@ jobs:
             snapshot/CardStyle.xml
             snapshot/DigitalObjectImageNames.xml
             snapshot/SHA256SUMS
+            ${{ steps.comparison.outputs.asset }}

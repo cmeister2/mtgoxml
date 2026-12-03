@@ -253,7 +253,7 @@ pub(super) fn build(input: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Validate exactly the expected release assets without accepting arbitrary paths.
+/// Validate the required assets and any published diff without accepting arbitrary paths.
 pub(super) fn verify_checksums(
     input: &Path,
     snapshot: &Snapshot,
@@ -266,7 +266,7 @@ pub(super) fn verify_checksums(
         let (digest, name) = line.split_once("  ").ok_or("invalid SHA256SUMS line")?;
         if digest.len() != 64
             || !digest.bytes().all(|byte| byte.is_ascii_hexdigit())
-            || !assets.contains(&name)
+            || (!assets.contains(&name) && name != super::RELEASE_DIFF_ASSET)
         {
             return Err(format!("invalid SHA256SUMS entry: {name}").into());
         }
@@ -279,10 +279,12 @@ pub(super) fn verify_checksums(
     }
     for name in assets {
         // Missing entries fail instead of weakening verification to a partial asset list.
-        let expected_digest = expected
-            .get(name)
-            .ok_or_else(|| format!("missing SHA256SUMS entry: {name}"))?;
-        if digest_file(&input.join(name))? != *expected_digest {
+        if !expected.contains_key(name) {
+            return Err(format!("missing SHA256SUMS entry: {name}").into());
+        }
+    }
+    for (name, digest) in &expected {
+        if digest_file(&input.join(name))? != *digest {
             return Err(format!("checksum mismatch: {name}").into());
         }
     }
@@ -851,6 +853,26 @@ mod tests {
         );
     }
 
+    /// Verify a published diff when its checksum appears alongside the required assets.
+    #[test]
+    fn verifies_optional_release_diff() -> Result<()> {
+        let directory = TestDirectory::new();
+        let input = directory.capture(&[record(1, "Card", "CARD", 10)]);
+        let (metadata, _) = load_snapshot(&input)?;
+        let name = crate::RELEASE_DIFF_ASSET;
+        let patch = input.join(name);
+        fs::write(&patch, b"--- a/snapshot.json\n+++ b/snapshot.json\n")?;
+        let digest = digest_file(&patch)?;
+        let mut checksums = fs::OpenOptions::new()
+            .append(true)
+            .open(input.join("SHA256SUMS"))?;
+        writeln!(checksums, "{digest}  {name}")?;
+        assert_eq!(verify_checksums(&input, &metadata)?[name], digest);
+        fs::write(&patch, b"unexpected bytes")?;
+        assert!(verify_checksums(&input, &metadata).is_err());
+        Ok(())
+    }
+
     /// Declared avatar sidecars verify without changing the browser's original card records.
     #[test]
     fn verifies_optional_animated_avatars_and_finalization() {
@@ -875,7 +897,7 @@ mod tests {
         assert!(
             fs::read_to_string(input.join("release-notes.md"))
                 .unwrap()
-                .contains("3 definitions; 1 rendered, 1 missing textures, 1 unsupported effects")
+                .contains("- 1 rendered animated avatars (of 3 total definitions)")
         );
         let output = directory.path.join("site");
         build(&input, &output).unwrap();
