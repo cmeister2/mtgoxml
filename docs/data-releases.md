@@ -30,6 +30,7 @@ replace the repository's latest crate release. New snapshots contain:
 | `MTGO.exe.config` | Original client configuration used for artwork URLs |
 | `CardStyle.xml` | Original layout declarations used for the style export |
 | `DigitalObjectImageNames.xml` | Original ordered rules used for store-image filenames |
+| `release-diff.patch` | Unified patch from the previous published data release, when one exists |
 | `SHA256SUMS` | SHA-256 checksums for the other assets |
 
 The exporter captures the current deployment and application manifests once per
@@ -246,13 +247,17 @@ jq -c '.objects[]' card-data.json > card-data.jsonl
 
 ## Run the exporter locally
 
-Complete avatar export requires Linux x86-64, a C compiler, headless EGL/OpenGL
-3.3, vkd3d 2.1, and SPIRV-Cross. Follow the
-[avatar rendering setup](development.md#avatar-rendering) before building the
-exporter.
+Build the exporter from the repository root.
 
 ```sh
-cargo build --locked --release -p mtgoxml-export
+cargo build --locked --release -p mtgoxml-export --target-dir target
+```
+
+Complete avatar export requires Linux x86-64, a C compiler, headless EGL/OpenGL
+3.3, vkd3d 2.1, and SPIRV-Cross. Follow the
+[avatar rendering setup](development.md#avatar-rendering) before running `export`.
+
+```sh
 target/release/mtgoxml-export probe /tmp/mtgo-snapshot
 target/release/mtgoxml-export export /tmp/mtgo-snapshot
 gzip -dc /tmp/mtgo-snapshot/card-data.jsonl.gz > /tmp/card-data.jsonl
@@ -277,11 +282,80 @@ target/release/mtgoxml-export export-jsonl /tmp/mtgo-snapshot
 This command retains source manifests, configuration, auxiliary XML, completion metadata, and checksums.
 It needs no avatar rendering tools and publishes no release.
 
+## Preview release notes
+
+Edit [the release notes template](../templates/release-notes.md.j2) with Jinja2 syntax.
+Preview it with `snapshot.json` from a completed export in `target/current`.
+
+```sh
+target/release/mtgoxml-export release-notes target/current \
+  --template templates/release-notes.md.j2
+```
+
+The command prints Markdown. It reads the template from disk each time.
+Without `--template`, the command uses the template built into the exporter.
+The template receives the export metadata as `snapshot`.
+
+Print an example from dummy data with this test.
+
+```sh
+cargo test --locked -p mtgoxml-export --test release_notes preview_release_notes -- --nocapture
+```
+
+## Download a published release
+
+Pass the GitHub release tag and a destination directory to `download`.
+Use a new directory or an empty one.
+The exporter downloads comparison files in parallel over HTTP and prints the release tag.
+
+```sh
+target/release/mtgoxml-export download mtgo-data-3.4.161.4719 target/published
+```
+
+Use `latest` in place of a tag to select the most recently published data release.
+Use `--repo OWNER/REPO` to select another GitHub repository.
+Use `--all-assets` to download the full release, including the avatar archive.
+For a private repository, set `GITHUB_TOKEN` to a token with read access.
+
+## Compare a release with a local export
+
+Download the files below from the release tag you want to compare.
+Use `target/current` for the directory from `export` or `export-jsonl`.
+Run these commands from the repository root.
+
+```sh
+target/release/mtgoxml-export download mtgo-data-3.4.160.4718 target/baseline
+target/release/mtgoxml-export diff target/baseline target/current \
+  target/release-diff.patch > target/diff-summary.json
+target/release/mtgoxml-export release-notes target/current \
+  --template templates/release-notes.md.j2 --comparison target/diff-summary.json
+```
+
+Open `target/release-diff.patch` in a text editor or diff viewer.
+The `diff` command writes the patch to the specified file and prints counts as JSON.
+The template receives that summary as `comparison` when you pass `--comparison`.
+
+The patch compares catalog and store image records by ID and card styles by name.
+It uses the decompressed JSON Lines files for catalog schema 2 or 3.
+If a schema changes, the diff can report updates due to the new layout.
+The patch also covers snapshot metadata and available UTF-8 source files.
+To apply it, decompress the JSON Lines files in a copy of the baseline first.
+Use `patch --binary -p1` from that directory, or pass `--unidiff-zero` to `git apply`.
+
+For a new release, the workflow uses the most recently published `mtgo-data-*` release as its baseline.
+It adds the summary to the release notes and attaches `release-diff.patch`.
+
+The JSONL artifacts job also compares the current export with the previous published release.
+It applies the patch to the baseline and compares the JSON Lines files and `snapshot.json` byte for byte.
+The CI artifact includes the patch and notes when the job finds a baseline.
+
+## Add avatar assets locally
+
 To add avatar assets to an older completed local export, use its saved manifest
 and catalog through the native attachment command:
 
 ```sh
-cargo run --locked --release -p mtgoxml-export -- avatars /tmp/mtgo-snapshot
+target/release/mtgoxml-export avatars /tmp/mtgo-snapshot
 ```
 
 This updates the local export's avatar metadata and checksums. Already published
