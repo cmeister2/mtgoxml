@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: Build exporter
         run: cargo build --locked --release -p mtgoxml-export
       - name: Download current manifests
@@ -64,7 +64,7 @@ jobs:
         run: target/release/mtgoxml-export export snapshot
       - name: Publish completed snapshot
         if: steps.release.outputs.id == ''
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ steps.manifest.outputs.tag }}
           target_commitish: ${{ github.sha }}
