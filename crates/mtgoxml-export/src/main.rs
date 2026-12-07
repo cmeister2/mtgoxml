@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use clap::{Parser, Subcommand};
 use flate2::{Compression, GzBuilder};
 use mtgoxml::carddata::{CardDataFile, SetMetadata};
 use mtgoxml::clickonce::{DigestAlgorithm, Hash, HashTransform, Manifest};
@@ -25,8 +26,14 @@ mod auxiliary;
 mod avatar_assets;
 /// Stderr progress bars and periodic plain-text updates for CI logs.
 mod progress;
+/// HTTP downloads of published GitHub release assets.
+mod release_download;
+/// Markdown release bodies rendered from snapshot metadata.
+mod release_notes;
 /// Offline browser-bundle generation from a completed data release.
 mod site;
+/// Record and asset changes between two exports.
+mod snapshot_diff;
 /// Available store artwork URLs resolved from the captured client configuration.
 mod store_images;
 
@@ -46,8 +53,98 @@ const CHECKSUM_ASSETS: [&str; 5] = [
 ];
 /// Optional rendered-avatar index and preserved source/rendering bundle.
 const ANIMATED_AVATAR_ASSETS: [&str; 2] = ["animated-avatars.json", "animated-avatars.tar.gz"];
+/// Optional comparison asset attached to published releases with a baseline.
+const RELEASE_DIFF_ASSET: &str = "release-diff.patch";
 /// Errors from networking, parsing, verification, serialization, or file writes.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// Capture and export MTGO data.
+#[derive(Parser)]
+struct Cli {
+    /// Export operation to run.
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// Operations available from the exporter command line.
+#[derive(Subcommand)]
+enum Command {
+    /// Capture the MTGO deployment and application manifests.
+    Probe {
+        /// Directory for the captured manifests.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+        /// Deployment manifest URL.
+        #[arg(default_value = LIVE_DEPLOYMENT_URL)]
+        deployment_url: String,
+    },
+    /// Export the captured data and animated avatars.
+    Export {
+        /// Directory containing the captured manifests.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+    },
+    /// Export the captured data as JSON Lines.
+    ExportJsonl {
+        /// Directory containing the captured manifests.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+    },
+    /// Add animated avatars to a completed snapshot.
+    Avatars {
+        /// Directory containing the completed snapshot.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+    },
+    /// Build the offline card browser from a completed snapshot.
+    Site {
+        /// Directory containing the completed snapshot.
+        snapshot_dir: PathBuf,
+        /// Directory for the generated site.
+        output_dir: PathBuf,
+    },
+    /// Download a published GitHub data release.
+    Download {
+        /// Release tag, or `latest` for the most recent published data release.
+        tag: String,
+        /// Directory for the downloaded release files.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+        /// GitHub repository that publishes the data releases.
+        #[arg(
+            long = "repo",
+            value_name = "OWNER/REPO",
+            default_value = "cmeister2/mtgoxml"
+        )]
+        repository: String,
+        /// Download all release assets, including the avatar archive.
+        #[arg(long)]
+        all_assets: bool,
+        /// Skip this tag when selecting the latest release.
+        #[arg(long, value_name = "TAG")]
+        exclude: Option<String>,
+    },
+    /// Write a unified patch between two snapshots and print a JSON summary.
+    Diff {
+        /// Directory containing the baseline snapshot.
+        baseline_dir: PathBuf,
+        /// Directory containing the current snapshot.
+        current_dir: PathBuf,
+        /// Path for the generated patch.
+        output: PathBuf,
+    },
+    /// Print Markdown release notes for a completed snapshot.
+    ReleaseNotes {
+        /// Directory containing the completed snapshot.
+        snapshot_dir: PathBuf,
+        /// Jinja2 template to render.
+        #[arg(long, value_name = "FILE")]
+        template: Option<PathBuf>,
+        /// JSON summary produced by the diff command.
+        #[arg(long, value_name = "FILE")]
+        comparison: Option<PathBuf>,
+    },
+}
 
 /// Select the data-only CI export or the complete release with avatar assets.
 #[derive(Clone, Copy)]
@@ -130,48 +227,99 @@ struct Snapshot {
     animated_avatars: Option<AnimatedAvatarsMetadata>,
 }
 
-/// Dispatch manifest discovery, data export, or an offline browser build.
+/// Initialize logging and dispatch the requested exporter command.
 fn main() -> Result<()> {
+    let cli = Cli::parse();
     progress::init_logging()?;
-    if let Err(error) = run() {
+    if let Err(error) = run(cli.command) {
         log::error!("{error}");
         std::process::exit(1);
     }
     Ok(())
 }
 
-/// Parse arguments and run the selected export operation.
-fn run() -> Result<()> {
-    let mut arguments = std::env::args().skip(1);
-    let command = arguments
-        .next()
-        .ok_or("expected probe, export, export-jsonl, avatars, or site")?;
-    let directory = PathBuf::from(arguments.next().ok_or("expected output directory")?);
-    let source = arguments.next();
-    if arguments.next().is_some() {
-        return Err(
-            "usage: mtgoxml-export probe DIR [DEPLOYMENT_URL] | mtgoxml-export export DIR | mtgoxml-export export-jsonl DIR | mtgoxml-export avatars DIR | mtgoxml-export site SNAPSHOT_DIR OUTPUT_DIR".into(),
-        );
-    }
-    match command.as_str() {
-        "probe" => probe(&directory, source.as_deref().unwrap_or(LIVE_DEPLOYMENT_URL)),
-        "export" if source.is_none() => export(&directory, ExportScope::WithAvatars),
-        "export-jsonl" if source.is_none() => export(&directory, ExportScope::JsonLines),
-        "export" | "export-jsonl" => {
-            Err("export commands accept only the captured snapshot directory".into())
+/// Run the selected export operation.
+fn run(command: Command) -> Result<()> {
+    match command {
+        Command::Probe {
+            directory,
+            deployment_url,
+        } => probe(&directory, &deployment_url),
+        Command::Export { directory } => export(&directory, ExportScope::WithAvatars),
+        Command::ExportJsonl { directory } => export(&directory, ExportScope::JsonLines),
+        Command::Avatars { directory } => export_avatars(&directory),
+        Command::Site {
+            snapshot_dir,
+            output_dir,
+        } => site::build(&snapshot_dir, &output_dir),
+        Command::Download {
+            tag,
+            directory,
+            repository,
+            all_assets,
+            exclude,
+        } => {
+            // Validate the release selector before making any HTTP requests.
+            if exclude.is_some() && tag != "latest" {
+                return Err("--exclude requires the latest release selector".into());
+            }
+            if let Some(downloaded) = release_download::download(
+                &repository,
+                &tag,
+                exclude.as_deref(),
+                &directory,
+                !all_assets,
+            )? {
+                println!("{downloaded}");
+            }
+            Ok(())
         }
-        "avatars" if source.is_none() => export_avatars(&directory),
-        "avatars" => Err("avatars accepts only the completed snapshot directory".into()),
-        "site" => site::build(
-            &directory,
-            Path::new(
-                source
-                    .as_deref()
-                    .ok_or("site requires an output directory")?,
-            ),
-        ),
-        _ => Err("expected probe, export, export-jsonl, avatars, or site".into()),
+        Command::Diff {
+            baseline_dir,
+            current_dir,
+            output,
+        } => {
+            // Report the comparison only after the patch is complete.
+            let summary = snapshot_diff::write_diff(&baseline_dir, &current_dir, &output)?;
+            println!("{}", serde_json::to_string_pretty(&summary)?);
+            Ok(())
+        }
+        Command::ReleaseNotes {
+            snapshot_dir,
+            template,
+            comparison,
+        } => print_release_notes(&snapshot_dir, template.as_deref(), comparison.as_deref()),
     }
+}
+
+/// Print release notes without modifying the export or requiring its large assets.
+fn print_release_notes(
+    directory: &Path,
+    template: Option<&Path>,
+    comparison_path: Option<&Path>,
+) -> Result<()> {
+    let snapshot = load_metadata(directory)?;
+    require_completed_export(&snapshot)?;
+    let comparison = if let Some(path) = comparison_path {
+        // Make sure that the comparison describes the snapshot being rendered.
+        let comparison: serde_json::Value =
+            serde_json::from_slice(&read_bounded(File::open(path)?)?)?;
+        if comparison
+            .get("current_tag")
+            .and_then(serde_json::Value::as_str)
+            != Some(snapshot.tag.as_str())
+        {
+            return Err("comparison current_tag does not match the snapshot tag".into());
+        }
+        Some(comparison)
+    } else {
+        None
+    };
+    print!(
+        "{}",
+        release_notes::render(&snapshot, template, comparison.as_ref())?
+    );
+    Ok(())
 }
 
 /// Fetch both manifests once, validate their relationship, and save their exact bytes.
@@ -212,10 +360,15 @@ fn probe(directory: &Path, deployment_url: &str) -> Result<()> {
 /// Download the pinned components and publish the local gzip only after full validation.
 fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     log::info!("Preparing export in {}", directory.display());
-    for name in ["card-data.jsonl.gz", "SHA256SUMS", "release-notes.md"]
-        .into_iter()
-        .chain(auxiliary::CHECKSUM_ASSETS)
-        .chain(ANIMATED_AVATAR_ASSETS)
+    for name in [
+        "card-data.jsonl.gz",
+        "SHA256SUMS",
+        "release-notes.md",
+        RELEASE_DIFF_ASSET,
+    ]
+    .into_iter()
+    .chain(auxiliary::CHECKSUM_ASSETS)
+    .chain(ANIMATED_AVATAR_ASSETS)
     {
         // Clear all completed outputs so a failed retry cannot retain stale release files.
         match fs::remove_file(directory.join(name)) {
@@ -225,8 +378,7 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
         }
     }
     // Invalidate prior completion before manifest validation or networking can fail.
-    let mut snapshot: Snapshot =
-        serde_json::from_slice(&read_bounded(File::open(directory.join("snapshot.json"))?)?)?;
+    let mut snapshot = load_metadata(directory)?;
     snapshot.object_count = None;
     snapshot.sets.clear();
     snapshot.artwork = None;
@@ -350,10 +502,16 @@ fn read_bounded(reader: impl Read) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Read snapshot metadata without opening the associated manifest files.
+fn load_metadata(directory: &Path) -> Result<Snapshot> {
+    Ok(serde_json::from_slice(&read_bounded(File::open(
+        directory.join("snapshot.json"),
+    )?)?)?)
+}
+
 /// Reconstruct the captured application, rejecting edited metadata or manifest bytes.
 fn load_snapshot(directory: &Path) -> Result<(Snapshot, Application)> {
-    let saved: Snapshot =
-        serde_json::from_slice(&read_bounded(File::open(directory.join("snapshot.json"))?)?)?;
+    let saved = load_metadata(directory)?;
     let deployment_bytes = read_bounded(File::open(directory.join("MTGO.application"))?)?;
     let application_bytes = read_bounded(File::open(directory.join("MTGO.exe.manifest"))?)?;
     let deployment = Deployment::from_bytes(&saved.source.deployment_url, &deployment_bytes)?;
@@ -550,12 +708,16 @@ fn append_action_outputs(path: &Path, snapshot: &Snapshot) -> Result<()> {
 
 /// Stream a file into SHA-256 without retaining the compressed catalog in memory.
 fn digest_file(path: &Path) -> Result<String> {
+    digest_reader(File::open(path)?)
+}
+
+/// Compute the SHA-256 of an open input from its current position.
+fn digest_reader(mut reader: impl Read) -> Result<String> {
     let mut digest = Sha256::new();
-    let mut file = File::open(path)?;
     let mut buffer = [0; 64 * 1024];
     loop {
         // Feed each bounded read into the digest until the file reaches EOF.
-        let count = file.read(&mut buffer)?;
+        let count = reader.read(&mut buffer)?;
         if count == 0 {
             break;
         }
@@ -714,12 +876,17 @@ fn checksum_assets(snapshot: &Snapshot) -> impl Iterator<Item = &'static str> {
         .chain(avatars.iter().copied())
 }
 
+/// Require a completed catalog before rendering its release notes.
+fn require_completed_export(snapshot: &Snapshot) -> Result<()> {
+    if snapshot.object_count.is_none_or(|count| count == 0) {
+        return Err("complete a nonempty export before generating release files".into());
+    }
+    Ok(())
+}
+
 /// Generate publication metadata only after all complete export assets exist.
 fn write_release_files(directory: &Path, snapshot: &Snapshot) -> Result<()> {
-    let count = snapshot
-        .object_count
-        .filter(|count| *count > 0)
-        .ok_or("cannot generate release files before a nonempty export completes")?;
+    require_completed_export(snapshot)?;
     let mut checksums = String::new();
     let mut digests = BTreeMap::new();
     for name in checksum_assets(snapshot) {
@@ -732,41 +899,18 @@ fn write_release_files(directory: &Path, snapshot: &Snapshot) -> Result<()> {
         writeln!(checksums, "{digest}  {name}")?;
         digests.insert(name.to_owned(), digest);
     }
-    let mut notes = format!(
-        "Resolved MTGO catalog: {count} objects; JSON Lines schema {SCHEMA_VERSION}.\n\n\
-         Application manifest: {}\n\n\
-         Manifest SHA-256: `{}`\n\n\
-         Includes compressed JSON Lines, source manifests, artwork configuration, metadata, and SHA256SUMS.\n",
-        snapshot.source.application_manifest_url, snapshot.source.application_manifest_sha256,
-    );
-    if let Some(client_data) = &snapshot.client_data {
-        // Keep unresolved declarations visible rather than counting them as resolved layouts.
-        if client_data.schema_version != 1
-            || client_data.unresolved_style_count > client_data.card_styles.record_count
-        {
-            return Err("invalid auxiliary export metadata".into());
-        }
-        write!(
-            notes,
-            "\nClient data JSON Lines schema 1: {} card styles ({} unresolved); {} store-image records.\n",
-            client_data.card_styles.record_count,
-            client_data.unresolved_style_count,
-            client_data.image_names.record_count
-        )?;
+    if let Some(client_data) = &snapshot.client_data
+        && (client_data.schema_version != 1
+            || client_data.unresolved_style_count > client_data.card_styles.record_count)
+    {
+        return Err("invalid auxiliary export metadata".into());
     }
     if let Some(avatars) = &snapshot.animated_avatars {
         // Verify optional avatar completion before publishing its counts and release checksums.
         verify_animated_metadata(avatars, &digests)?;
         verify_animated_index(directory, avatars)?;
-        writeln!(
-            notes,
-            "\nAnimated avatars schema 1: {} definitions; {} rendered, {} missing textures, {} unsupported effects. Includes the JSON array index and preserved source/rendering archive.",
-            avatars.definition_count,
-            avatars.rendered_count,
-            avatars.missing_count,
-            avatars.unsupported_count
-        )?;
     }
+    let notes = release_notes::render(snapshot, None, None)?;
     fs::write(directory.join("SHA256SUMS.tmp"), checksums)?;
     fs::write(directory.join("release-notes.md.tmp"), notes)?;
     fs::rename(
@@ -1253,9 +1397,8 @@ mod tests {
             assert!(checksums.lines().any(|line| line == expected));
         }
         let notes = fs::read_to_string(capture.path.join("release-notes.md")).unwrap();
-        assert!(notes.contains(
-            "Client data JSON Lines schema 1: 2 card styles (1 unresolved); 2 store-image records"
-        ));
+        assert!(notes.contains("- 2 card styles"));
+        assert!(notes.contains("- 2 store image records"));
     }
 
     /// Checksums cover all published source and data assets, including completed metadata.
@@ -1285,9 +1428,7 @@ mod tests {
         );
         assert!(lines[4].ends_with("  MTGO.exe.config"));
         let notes = fs::read_to_string(capture.path.join("release-notes.md")).unwrap();
-        assert!(notes.contains("2 objects; JSON Lines schema 3"));
-        assert!(notes.contains(&metadata.source.application_manifest_url));
-        assert!(notes.contains(&metadata.source.application_manifest_sha256));
+        assert!(notes.contains("- 2 card objects"));
         assert!(!capture.path.join("SHA256SUMS.tmp").exists());
         assert!(!capture.path.join("release-notes.md.tmp").exists());
     }

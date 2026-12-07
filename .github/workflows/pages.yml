@@ -55,9 +55,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Download the selected snapshot
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           MTGO_EXPORT_TAG: ${{ steps.mtgo_export.outputs.tag_name }}
-        run: gh release download "$MTGO_EXPORT_TAG" --repo "$GITHUB_REPOSITORY" --dir snapshot
+        run: target/release/mtgoxml-export download "$MTGO_EXPORT_TAG" snapshot --repo "$GITHUB_REPOSITORY" --all-assets
       - name: Select published or locally completed avatar snapshot
         id: avatar_source
         run: node scripts/select-avatar-snapshot.mjs snapshot/snapshot.json
