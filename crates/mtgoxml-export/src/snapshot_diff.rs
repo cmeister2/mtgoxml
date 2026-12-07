@@ -146,6 +146,7 @@ impl<'a> SnapshotInput<'a> {
     fn protect_input(&self, parent: &Path, filename: &OsStr) -> Result<()> {
         if self.directory.canonicalize()? == parent
             && filename.to_str().is_some_and(|name| {
+                // Reserve input asset names while allowing the release patch to be replaced.
                 let known_asset = ["SHA256SUMS", "release-notes.md", "card-data.json.gz"]
                     .into_iter()
                     .chain(TEXT_ASSETS)
@@ -199,6 +200,7 @@ fn open_asset(
     let path = directory.join(name);
     let mut file = File::open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     if let Some(checksums) = checksums {
+        // Compare the checksum using the same handle the caller will read.
         let expected = checksums
             .get(name)
             .ok_or_else(|| format!("{} has no checksum entry for {name}", directory.display()))?;
@@ -334,6 +336,7 @@ impl Hunk {
         }
         for (side, record) in records.into_iter().enumerate() {
             if let Some(record) = record {
+                // Mark unterminated records so applying the patch preserves their bytes.
                 let buffer = &mut self.lines[side];
                 buffer.push(b"-+"[side]);
                 buffer.extend_from_slice(&record.line);
@@ -423,6 +426,7 @@ fn compare_records(
     let mut before = baseline.next(field)?;
     let mut after = current.next(field)?;
     loop {
+        // Pair equal keys and advance only the consumed rows to keep hunk offsets accurate.
         let order = match (&before, &after) {
             (Some(old), Some(new)) => old.key.cmp(&new.key),
             (Some(_), None) => Ordering::Less,
@@ -498,6 +502,7 @@ fn compare_text(
     current: &SnapshotInput,
 ) -> Result<()> {
     for name in TEXT_ASSETS {
+        // Track file presence so the patch can create or remove empty files.
         let before = baseline.text(name)?;
         let after = current.text(name)?;
         // Omit a declared file when either side lacks suitable text bytes.

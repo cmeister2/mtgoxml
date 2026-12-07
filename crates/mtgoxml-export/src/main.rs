@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use clap::{Parser, Subcommand};
 use flate2::{Compression, GzBuilder};
 use mtgoxml::carddata::{CardDataFile, SetMetadata};
 use mtgoxml::clickonce::{DigestAlgorithm, Hash, HashTransform, Manifest};
@@ -57,16 +58,93 @@ const RELEASE_DIFF_ASSET: &str = "release-diff.patch";
 /// Errors from networking, parsing, verification, serialization, or file writes.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// Commands accepted by the exporter.
-const USAGE: &str = "Usage:
-  mtgoxml-export probe DIR [DEPLOYMENT_URL]
-  mtgoxml-export export DIR
-  mtgoxml-export export-jsonl DIR
-  mtgoxml-export avatars DIR
-  mtgoxml-export site SNAPSHOT_DIR OUTPUT_DIR
-  mtgoxml-export download TAG|latest DIR [--repo OWNER/REPO] [--all-assets] [--exclude TAG]
-  mtgoxml-export diff BASELINE_DIR CURRENT_DIR OUTPUT
-  mtgoxml-export release-notes SNAPSHOT_DIR [--template FILE] [--comparison FILE]";
+/// Capture and export MTGO data.
+#[derive(Parser)]
+struct Cli {
+    /// Export operation to run.
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// Operations available from the exporter command line.
+#[derive(Subcommand)]
+enum Command {
+    /// Capture the MTGO deployment and application manifests.
+    Probe {
+        /// Directory for the captured manifests.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+        /// Deployment manifest URL.
+        #[arg(default_value = LIVE_DEPLOYMENT_URL)]
+        deployment_url: String,
+    },
+    /// Export the captured data and animated avatars.
+    Export {
+        /// Directory containing the captured manifests.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+    },
+    /// Export the captured data as JSON Lines.
+    ExportJsonl {
+        /// Directory containing the captured manifests.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+    },
+    /// Add animated avatars to a completed snapshot.
+    Avatars {
+        /// Directory containing the completed snapshot.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+    },
+    /// Build the offline card browser from a completed snapshot.
+    Site {
+        /// Directory containing the completed snapshot.
+        snapshot_dir: PathBuf,
+        /// Directory for the generated site.
+        output_dir: PathBuf,
+    },
+    /// Download a published GitHub data release.
+    Download {
+        /// Release tag, or `latest` for the most recent published data release.
+        tag: String,
+        /// Directory for the downloaded release files.
+        #[arg(value_name = "DIR")]
+        directory: PathBuf,
+        /// GitHub repository that publishes the data releases.
+        #[arg(
+            long = "repo",
+            value_name = "OWNER/REPO",
+            default_value = "cmeister2/mtgoxml"
+        )]
+        repository: String,
+        /// Download all release assets, including the avatar archive.
+        #[arg(long)]
+        all_assets: bool,
+        /// Skip this tag when selecting the latest release.
+        #[arg(long, value_name = "TAG")]
+        exclude: Option<String>,
+    },
+    /// Write a unified patch between two snapshots and print a JSON summary.
+    Diff {
+        /// Directory containing the baseline snapshot.
+        baseline_dir: PathBuf,
+        /// Directory containing the current snapshot.
+        current_dir: PathBuf,
+        /// Path for the generated patch.
+        output: PathBuf,
+    },
+    /// Print Markdown release notes for a completed snapshot.
+    ReleaseNotes {
+        /// Directory containing the completed snapshot.
+        snapshot_dir: PathBuf,
+        /// Jinja2 template to render.
+        #[arg(long, value_name = "FILE")]
+        template: Option<PathBuf>,
+        /// JSON summary produced by the diff command.
+        #[arg(long, value_name = "FILE")]
+        comparison: Option<PathBuf>,
+    },
+}
 
 /// Select the data-only CI export or the complete release with avatar assets.
 #[derive(Clone, Copy)]
@@ -151,95 +229,79 @@ struct Snapshot {
 
 /// Initialize logging and dispatch the requested exporter command.
 fn main() -> Result<()> {
+    let cli = Cli::parse();
     progress::init_logging()?;
-    if let Err(error) = run() {
+    if let Err(error) = run(cli.command) {
         log::error!("{error}");
         std::process::exit(1);
     }
     Ok(())
 }
 
-/// Parse arguments and run the selected export operation.
-fn run() -> Result<()> {
-    let arguments: Vec<_> = std::env::args().skip(1).collect();
-    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
-    match arguments.as_slice() {
-        ["-h" | "--help"] => {
-            println!("{USAGE}");
+/// Run the selected export operation.
+fn run(command: Command) -> Result<()> {
+    match command {
+        Command::Probe {
+            directory,
+            deployment_url,
+        } => probe(&directory, &deployment_url),
+        Command::Export { directory } => export(&directory, ExportScope::WithAvatars),
+        Command::ExportJsonl { directory } => export(&directory, ExportScope::JsonLines),
+        Command::Avatars { directory } => export_avatars(&directory),
+        Command::Site {
+            snapshot_dir,
+            output_dir,
+        } => site::build(&snapshot_dir, &output_dir),
+        Command::Download {
+            tag,
+            directory,
+            repository,
+            all_assets,
+            exclude,
+        } => {
+            // Validate the release selector before making any HTTP requests.
+            if exclude.is_some() && tag != "latest" {
+                return Err("--exclude requires the latest release selector".into());
+            }
+            if let Some(downloaded) = release_download::download(
+                &repository,
+                &tag,
+                exclude.as_deref(),
+                &directory,
+                !all_assets,
+            )? {
+                println!("{downloaded}");
+            }
             Ok(())
         }
-        ["probe", directory] => probe(Path::new(directory), LIVE_DEPLOYMENT_URL),
-        ["probe", directory, source] => probe(Path::new(directory), source),
-        ["export", directory] => export(Path::new(directory), ExportScope::WithAvatars),
-        ["export-jsonl", directory] => export(Path::new(directory), ExportScope::JsonLines),
-        ["avatars", directory] => export_avatars(Path::new(directory)),
-        ["site", directory, output] => site::build(Path::new(directory), Path::new(output)),
-        ["download", tag, directory, options @ ..] => {
-            download_release(tag, Path::new(directory), options)
-        }
-        ["diff", baseline, current, output] => {
-            let summary = snapshot_diff::write_diff(
-                Path::new(baseline),
-                Path::new(current),
-                Path::new(output),
-            )?;
+        Command::Diff {
+            baseline_dir,
+            current_dir,
+            output,
+        } => {
+            // Report the comparison only after the patch is complete.
+            let summary = snapshot_diff::write_diff(&baseline_dir, &current_dir, &output)?;
             println!("{}", serde_json::to_string_pretty(&summary)?);
             Ok(())
         }
-        ["release-notes", directory, options @ ..] => {
-            print_release_notes(Path::new(directory), options)
-        }
-        _ => Err(USAGE.into()),
+        Command::ReleaseNotes {
+            snapshot_dir,
+            template,
+            comparison,
+        } => print_release_notes(&snapshot_dir, template.as_deref(), comparison.as_deref()),
     }
-}
-
-/// Download a GitHub release and print its selected tag for callers such as CI.
-fn download_release(tag: &str, directory: &Path, options: &[&str]) -> Result<()> {
-    let mut repository = None;
-    let mut excluding = None;
-    let mut all_assets = false;
-    let mut options = options.iter().copied();
-    while let Some(option) = options.next() {
-        match option {
-            "--repo" if repository.is_none() => repository = Some(options.next().ok_or(USAGE)?),
-            "--exclude" if excluding.is_none() && tag == "latest" => {
-                excluding = Some(options.next().ok_or(USAGE)?);
-            }
-            "--all-assets" if !all_assets => all_assets = true,
-            _ => return Err(USAGE.into()),
-        }
-    }
-    if let Some(downloaded) = release_download::download(
-        repository.unwrap_or("cmeister2/mtgoxml"),
-        tag,
-        excluding,
-        directory,
-        !all_assets,
-    )? {
-        println!("{downloaded}");
-    }
-    Ok(())
 }
 
 /// Print release notes without modifying the export or requiring its large assets.
-fn print_release_notes(directory: &Path, options: &[&str]) -> Result<()> {
-    let mut template = None;
-    let mut comparison_path = None;
-    let (pairs, remainder) = options.as_chunks::<2>();
-    for &[option, path] in pairs {
-        let path = Path::new(path);
-        match option {
-            "--template" if template.is_none() => template = Some(path),
-            "--comparison" if comparison_path.is_none() => comparison_path = Some(path),
-            _ => return Err(USAGE.into()),
-        }
-    }
-    if !remainder.is_empty() {
-        return Err(USAGE.into());
-    }
+fn print_release_notes(
+    directory: &Path,
+    template: Option<&Path>,
+    comparison_path: Option<&Path>,
+) -> Result<()> {
     let snapshot = load_metadata(directory)?;
     require_completed_export(&snapshot)?;
     let comparison = if let Some(path) = comparison_path {
+        // Make sure that the comparison describes the snapshot being rendered.
         let comparison: serde_json::Value =
             serde_json::from_slice(&read_bounded(File::open(path)?)?)?;
         if comparison
@@ -868,7 +930,6 @@ mod tests {
     use super::*;
     use flate2::read::MultiGzDecoder;
     use serde_json::Value;
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// Unique suffixes for temporary test directories within one process.

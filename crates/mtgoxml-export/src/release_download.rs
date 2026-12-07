@@ -90,6 +90,7 @@ impl Client {
     fn get(&self, url: &Url, accept: &str, api: bool) -> Result<Response<ureq::Body>> {
         let mut request = self.agent.get(url.as_str()).header("accept", accept);
         if api {
+            // Keep API headers and credentials on the configured API origin.
             if url.origin() != self.api.origin() {
                 return Err("GitHub API request has an unexpected origin".into());
             }
@@ -131,6 +132,7 @@ impl Client {
         let mut all = Vec::new();
         let mut page = 1_u32;
         loop {
+            // Build each page URL locally to keep pagination on the API origin.
             let mut url = endpoint.clone();
             url.query_pairs_mut()
                 .append_pair("per_page", "100")
@@ -180,6 +182,7 @@ impl Client {
         let url = if authenticated {
             self.endpoint(repository, &["releases", "assets", &asset.id.to_string()])?
         } else {
+            // Accept public asset links only from the configured browser origin.
             let url = Url::parse(&asset.browser_download_url)?;
             if url.origin() != self.browser.origin()
                 || !url.username().is_empty()
@@ -301,11 +304,14 @@ fn download_assets(
 ) -> Result<()> {
     let work = Mutex::new((assets.iter(), progress));
     thread::scope(|scope| {
+        // Join every worker before the caller can publish the staging directory.
         let workers: Vec<_> = (0..assets.len().min(MAX_CONCURRENT_TRANSFERS))
             .map(|_| {
                 scope.spawn(|| -> std::result::Result<(), String> {
                     loop {
+                        // A failed transfer clears pending work for every worker.
                         let asset = {
+                            // Release the queue lock during the transfer so workers can fetch in parallel.
                             let (pending, progress) =
                                 &mut *work.lock().map_err(|_| "release download worker stopped")?;
                             let Some(asset) = pending.next() else {
