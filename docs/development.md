@@ -86,7 +86,7 @@ remain in `web/`.
 The crate uses the published `clickonce` 0.1 parser. Configure the repository's
 `CARGO_REGISTRY_TOKEN` secret before enabling registry publication.
 
-Release tooling requires Node **24.15 or newer**. Run `npm ci && npm test` after
+Release tooling requires Node **26.13.0 or newer**. Run `npm ci && npm test` after
 changing it. The regression checks release-note generation and the Cargo
 plugin's preparation of manifest and lockfile versions.
 
