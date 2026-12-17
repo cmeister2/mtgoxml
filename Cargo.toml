@@ -8,6 +8,9 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 
+[workspace.dependencies]
+clickonce = "0.2.0"
+
 [workspace.lints.rust]
 missing_docs = "deny"
 
@@ -41,7 +44,7 @@ http = ["dep:ureq"]
 serde = ["dep:serde"]
 
 [dependencies]
-clickonce = "0.1.0"
+clickonce = { workspace = true, features = ["resolve"] }
 regex = "1.13.1"
 roxmltree = "0.21.2"
 serde = { version = "1.0.229", features = ["derive"], optional = true }

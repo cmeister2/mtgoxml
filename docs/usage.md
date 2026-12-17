@@ -93,8 +93,14 @@ defaults to false.
 
 Discovery rejects ambiguous application references, mismatched identities,
 duplicate logical paths, unsupported URL schemes, and invalid file paths.
-Signatures and payload hashes are retained without verification. Other resource
-formats are available as URLs and metadata; CardDataSource has dedicated parsers.
+Discovery and the HTTP client retain the declared hashes without checking them.
+The separate exporter compares the original bytes of the application manifest
+and the resources it processes with the sizes and digests in their manifests.
+Neither tool verifies the publisher's signature.
+
+Starting with `mtgoxml` 0.9, the `mtgoxml::clickonce` re-export provides
+ClickOnce 0.2. Use that re-export for manifest types or update a direct
+`clickonce` dependency from 0.1 to 0.2 before passing those types to this library.
 
 `Resource::is_card_data_component()` selects standalone component XML files.
 `CardDataFile::validate_resource()` checks that a parsed set or lookup table

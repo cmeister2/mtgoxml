@@ -232,12 +232,15 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clickonce"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "387f4ae35a27ec4e470878066a10f413aab5b650a34d064ece43e049e48b7f73"
+checksum = "ebad3e2fffac24bdf64aa59dc13d5948740b139e6fae657566d3a68c7c9974e4"
 dependencies = [
  "base64",
  "roxmltree",
+ "sha1",
+ "sha2",
+ "url",
 ]
 
 [[package]]
@@ -1042,6 +1045,7 @@ version = "0.0.0"
 dependencies = [
  "cildec",
  "clap",
+ "clickonce",
  "env_logger",
  "flate2",
  "glow",
@@ -1056,7 +1060,6 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
- "sha1",
  "sha2",
  "similar 3.3.0",
  "tar",

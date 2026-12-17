@@ -3,7 +3,6 @@
 mod artwork;
 mod dataxml;
 mod error;
-mod location;
 mod resource;
 
 pub mod avatar;
@@ -26,11 +25,7 @@ pub use client::{Client, transport};
 pub use error::Error;
 pub use resource::{Resource, ResourceKind};
 
-use std::collections::HashSet;
-
-use clickonce::{
-    AssemblyDependency, AssemblyVersion, Dependency, DependencyType, Manifest, ManifestKind,
-};
+use clickonce::{AssemblyDependency, AssemblyVersion, Manifest, resolve};
 
 /// The official live MTGO ClickOnce deployment endpoint.
 pub const LIVE_DEPLOYMENT_URL: &str =
@@ -38,16 +33,7 @@ pub const LIVE_DEPLOYMENT_URL: &str =
 
 /// A deployment and its discovered application-manifest location.
 #[derive(Debug, Clone)]
-pub struct Deployment {
-    /// The location against which the deployment's codebase is resolved.
-    url: Url,
-    /// The complete parsed deployment metadata.
-    manifest: Manifest,
-    /// The resolved application-manifest URL, without payload extension mapping.
-    application_manifest_url: Url,
-    /// The unique downloadable assembly reference selecting this application.
-    application_reference: AssemblyDependency,
-}
+pub struct Deployment(resolve::Deployment);
 
 impl Deployment {
     /// Parse a deployment from bytes fetched from the given URL.
@@ -58,7 +44,7 @@ impl Deployment {
     /// Returns URL or parsing errors, a wrong manifest kind, or an error if there
     /// is not exactly one downloadable application-manifest reference.
     pub fn from_bytes(url: &str, bytes: &[u8]) -> Result<Self, Error> {
-        Self::from_manifest(Url::parse(url)?, Manifest::from_bytes(bytes)?)
+        Ok(Self(resolve::Deployment::from_bytes(url, bytes)?))
     }
 
     /// Resolve an already parsed deployment's application-manifest reference.
@@ -67,42 +53,22 @@ impl Deployment {
     /// Returns errors for unsupported URLs, a wrong manifest kind, invalid
     /// codebases, or a missing or ambiguous application-manifest reference.
     pub fn from_manifest(url: Url, manifest: Manifest) -> Result<Self, Error> {
-        location::check_url(&url)?;
-        require_kind(&manifest, ManifestKind::Deployment)?;
-        let references: Vec<_> = downloadable_assemblies(&manifest)
-            .filter(|assembly| assembly.codebase.is_some())
-            .collect();
-        if references.len() != 1 {
-            return Err(Error::ApplicationReferenceCount(references.len()));
-        }
-        let reference = references[0];
-        let application_manifest_url = location::codebase_url(
-            &url,
-            reference.codebase.as_deref().unwrap_or_default(),
-            false,
-        )?;
-        let application_reference = reference.clone();
-        Ok(Self {
-            url,
-            manifest,
-            application_manifest_url,
-            application_reference,
-        })
+        Ok(Self(resolve::Deployment::from_manifest(url, manifest)?))
     }
 
     /// The deployment's source URL.
     pub fn url(&self) -> &Url {
-        &self.url
+        self.0.url()
     }
 
     /// The complete deployment metadata, including declared signatures and hashes.
     pub fn manifest(&self) -> &Manifest {
-        &self.manifest
+        self.0.manifest()
     }
 
     /// The application manifest to fetch next.
     pub fn application_manifest_url(&self) -> &Url {
-        &self.application_manifest_url
+        self.0.application_manifest_url()
     }
 
     /// The unique application reference selected from the deployment manifest.
@@ -110,16 +76,12 @@ impl Deployment {
     /// This retains its declared identity, codebase, byte size, and hashes for
     /// callers that capture or verify the application-manifest response.
     pub fn application_reference(&self) -> &AssemblyDependency {
-        &self.application_reference
+        self.0.application_reference()
     }
 
     /// Whether payload URLs must end in `.deploy`; omission defaults to false.
     pub fn map_file_extensions(&self) -> bool {
-        self.manifest
-            .deployment
-            .as_ref()
-            .and_then(|deployment| deployment.map_file_extensions)
-            .unwrap_or(false)
+        self.0.map_file_extensions()
     }
 
     /// Parse the referenced application manifest and discover its resources.
@@ -131,8 +93,7 @@ impl Deployment {
     /// # Errors
     /// Returns parsing errors or the errors described by [`Self::with_application`].
     pub fn with_application_bytes(self, bytes: &[u8]) -> Result<Application, Error> {
-        let url = self.application_manifest_url.clone();
-        self.with_application(url, Manifest::from_bytes(bytes)?)
+        Ok(self.0.with_application_bytes(bytes)?.into())
     }
 
     /// Build a resource catalog using the application manifest's final source URL.
@@ -142,50 +103,7 @@ impl Deployment {
     /// that differs from the deployment reference, invalid resource locations,
     /// or duplicate resource paths.
     pub fn with_application(self, url: Url, manifest: Manifest) -> Result<Application, Error> {
-        location::check_url(&url)?;
-        require_kind(&manifest, ManifestKind::Application)?;
-        if manifest.identity != self.application_reference.identity {
-            return Err(Error::ApplicationIdentityMismatch);
-        }
-        let mapped = self.map_file_extensions();
-        let mut resources = Vec::new();
-        for file in &manifest.files {
-            let path = file.name.replace('\\', "/");
-            resources.push(Resource {
-                url: location::file_url(&url, &path, mapped)?,
-                path,
-                kind: ResourceKind::File,
-                size: file.size,
-                hashes: file.hashes.clone(),
-                group: file.group.clone(),
-                optional: file.optional,
-            });
-        }
-        for assembly in downloadable_assemblies(&manifest) {
-            if let Some(codebase) = &assembly.codebase {
-                resources.push(Resource {
-                    path: codebase.replace('\\', "/"),
-                    url: location::codebase_url(&url, codebase, mapped)?,
-                    kind: ResourceKind::Assembly,
-                    size: assembly.size,
-                    hashes: assembly.hashes.clone(),
-                    group: assembly.group.clone(),
-                    optional: assembly.optional,
-                });
-            }
-        }
-        let mut paths = HashSet::new();
-        for resource in &resources {
-            if !paths.insert(resource.path.to_ascii_lowercase()) {
-                return Err(Error::DuplicateResource(resource.path.clone()));
-            }
-        }
-        Ok(Application {
-            deployment: self,
-            url,
-            manifest,
-            resources,
-        })
+        Ok(self.0.with_application(url, manifest)?.into())
     }
 }
 
@@ -260,32 +178,14 @@ impl Application {
     }
 }
 
-/// Check the manifest's declared role before interpreting its metadata.
-fn require_kind(manifest: &Manifest, expected: ManifestKind) -> Result<(), Error> {
-    if manifest.kind != expected {
-        return Err(Error::UnexpectedManifest {
-            expected,
-            actual: manifest.kind,
-        });
+impl From<resolve::Application> for Application {
+    fn from(application: resolve::Application) -> Self {
+        let (deployment, url, manifest, resources) = application.into_parts();
+        Self {
+            deployment: Deployment(deployment),
+            url,
+            manifest,
+            resources: resources.into_iter().map(Resource::from).collect(),
+        }
     }
-    Ok(())
-}
-
-/// Iterate installed or legacy unspecified assemblies, excluding prerequisites.
-fn downloadable_assemblies(manifest: &Manifest) -> impl Iterator<Item = &AssemblyDependency> {
-    manifest
-        .dependencies
-        .iter()
-        .filter_map(|dependency| match dependency {
-            Dependency::Assembly(assembly)
-                if assembly.prerequisite != Some(true)
-                    && matches!(
-                        assembly.dependency_type,
-                        None | Some(DependencyType::Install)
-                    ) =>
-            {
-                Some(assembly)
-            }
-            _ => None,
-        })
 }

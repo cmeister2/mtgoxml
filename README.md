@@ -7,7 +7,7 @@ Enable `http` to load live data:
 
 ```toml
 [dependencies]
-mtgoxml = { path = "/path/to/mtgoxml", features = ["http"] }
+mtgoxml = { version = "0.9", features = ["http"] }
 ```
 
 ```rust

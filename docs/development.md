@@ -83,7 +83,9 @@ remain in `web/`.
 
 ## Releases
 
-The crate uses the published `clickonce` 0.1 parser. Configure the repository's
+The library uses `clickonce` 0.2 with the `resolve` feature for manifest and URL
+resolution. Only the exporter requests the `verify` feature for digest checks.
+Configure the repository's
 `CARGO_REGISTRY_TOKEN` secret before enabling registry publication.
 
 Release tooling requires Node **26.13.0 or newer**. Run `npm ci && npm test` after
