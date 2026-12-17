@@ -3,13 +3,13 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use clickonce::{Manifest, ParseOptions};
+use clickonce::{Manifest, ParseOptions, resolve::check_url};
 use ureq::ResponseExt;
 
 use crate::cardstyle::CardStyles;
 use crate::{
     Application, ArtworkResolver, Deployment, Error, LIVE_DEPLOYMENT_URL, Resource, ResourceKind,
-    Url, carddata, location,
+    Url, carddata,
 };
 use carddata::{CardDataFile, CardDatabase, FieldValue};
 
@@ -118,12 +118,12 @@ impl Client {
             .resource(path)
             .filter(|resource| resource.kind == ResourceKind::File)
             .ok_or_else(|| Error::MissingResource(path.into()))?;
-        location::check_url(&resource.url)?;
+        check_url(&resource.url)?;
         let mut response = self.agent.get(resource.url.as_str()).call()?;
         if !response.status().is_success() {
             return Err(ureq::Error::StatusCode(response.status().as_u16()).into());
         }
-        location::check_url(&Url::parse(&response.get_uri().to_string())?)?;
+        check_url(&Url::parse(&response.get_uri().to_string())?)?;
         self.client_data_options
             .read(response.body_mut().as_reader())
             .map_err(Error::from)
@@ -146,13 +146,13 @@ impl Client {
             .resource("MTGO.exe.config")
             .filter(|resource| resource.kind == ResourceKind::File)
             .ok_or_else(|| Error::MissingResource("MTGO.exe.config".into()))?;
-        location::check_url(&resource.url)?;
+        check_url(&resource.url)?;
         let mut response = self.agent.get(resource.url.as_str()).call()?;
         if !response.status().is_success() {
             return Err(ureq::Error::StatusCode(response.status().as_u16()).into());
         }
         let url = Url::parse(&response.get_uri().to_string())?;
-        location::check_url(&url)?;
+        check_url(&url)?;
         let bytes = response
             .body_mut()
             .with_config()
@@ -281,20 +281,20 @@ impl Client {
 
     /// Read a bounded manifest response and retain its final source URL.
     fn fetch_manifest(&self, url: &Url) -> Result<(Url, Manifest), Error> {
-        location::check_url(url)?;
+        check_url(url)?;
         let mut response = self.agent.get(url.as_str()).call()?;
         if !response.status().is_success() {
             return Err(ureq::Error::StatusCode(response.status().as_u16()).into());
         }
         let url = Url::parse(&response.get_uri().to_string())?;
-        location::check_url(&url)?;
+        check_url(&url)?;
         let manifest = self.options.from_reader(response.body_mut().as_reader())?;
         Ok((url, manifest))
     }
 
     /// Fetch a bounded component and check its declared table or set identity.
     fn fetch_card_data(&self, resource: &Resource) -> Result<CardDataFile, Error> {
-        location::check_url(&resource.url)?;
+        check_url(&resource.url)?;
         let mut response = self.agent.get(resource.url.as_str()).call()?;
         if !response.status().is_success() {
             return Err(ureq::Error::StatusCode(response.status().as_u16()).into());

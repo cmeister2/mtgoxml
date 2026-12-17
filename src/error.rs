@@ -14,7 +14,7 @@ pub enum Error {
     Url(url::ParseError),
     /// A location does not use HTTP or HTTPS, or contains a fragment.
     UnsupportedUrl(String),
-    /// A file path is empty, absolute, or contains empty or dot segments.
+    /// A file path or assembly codebase is invalid or contains control characters.
     InvalidPath(String),
     /// A manifest has the wrong role in the deployment.
     UnexpectedManifest {
@@ -111,6 +111,24 @@ impl From<crate::ArtworkError> for Error {
 impl From<crate::cardstyle::Error> for Error {
     fn from(error: crate::cardstyle::Error) -> Self {
         Self::ClientData(error)
+    }
+}
+
+impl From<clickonce::resolve::Error> for Error {
+    fn from(error: clickonce::resolve::Error) -> Self {
+        use clickonce::resolve::Error as Resolve;
+        match error {
+            Resolve::Manifest(error) => Self::Manifest(error),
+            Resolve::Url(error) => Self::Url(error),
+            Resolve::UnsupportedUrl(url) => Self::UnsupportedUrl(url),
+            Resolve::InvalidPath(path) => Self::InvalidPath(path),
+            Resolve::UnexpectedManifest { expected, actual } => {
+                Self::UnexpectedManifest { expected, actual }
+            }
+            Resolve::ApplicationReferenceCount(count) => Self::ApplicationReferenceCount(count),
+            Resolve::ApplicationIdentityMismatch => Self::ApplicationIdentityMismatch,
+            Resolve::DuplicateResource(path) => Self::DuplicateResource(path),
+        }
     }
 }
 

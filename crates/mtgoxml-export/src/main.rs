@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use clickonce::{Hash, Manifest, verify};
 use flate2::{Compression, GzBuilder};
 use mtgoxml::carddata::{CardDataFile, SetMetadata};
-use mtgoxml::clickonce::{DigestAlgorithm, Hash, HashTransform, Manifest};
 use mtgoxml::{
     Application, ArtworkResolver, CardDatabase, Deployment, LIVE_DEPLOYMENT_URL, ResourceKind, Url,
 };
@@ -565,35 +565,9 @@ fn verify_application(deployment: &Deployment, bytes: &[u8]) -> Result<()> {
     )
 }
 
-/// Require declared byte size and every supported raw-byte digest to match.
+/// Include the resource path in any ClickOnce integrity error.
 fn verify_bytes(label: &str, bytes: &[u8], size: Option<u64>, hashes: &[Hash]) -> Result<()> {
-    if size.is_some_and(|size| size != bytes.len() as u64) {
-        return Err(format!("size mismatch for {label}").into());
-    }
-    if hashes.is_empty() {
-        return Err(format!("no digest declared for {label}").into());
-    }
-    for hash in hashes {
-        // Reject unsupported transforms before calculating and comparing this digest.
-        if hash
-            .transforms
-            .iter()
-            .any(|transform| *transform != HashTransform::Identity)
-        {
-            return Err(format!("unsupported digest transform for {label}").into());
-        }
-        let digest = match hash.digest_method {
-            DigestAlgorithm::Sha1 => sha1::Sha1::digest(bytes).to_vec(),
-            DigestAlgorithm::Sha256 => Sha256::digest(bytes).to_vec(),
-            DigestAlgorithm::Sha384 => sha2::Sha384::digest(bytes).to_vec(),
-            DigestAlgorithm::Sha512 => sha2::Sha512::digest(bytes).to_vec(),
-            _ => return Err(format!("unsupported digest algorithm for {label}").into()),
-        };
-        if digest != hash.digest_value.as_bytes() {
-            return Err(format!("digest mismatch for {label}").into());
-        }
-    }
-    Ok(())
+    verify::verify_bytes(bytes, size, hashes).map_err(|error| format!("{error} for {label}").into())
 }
 
 /// Load, verify, and identify each component before resolving the complete database.
@@ -928,6 +902,7 @@ fn write_release_files(directory: &Path, snapshot: &Snapshot) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clickonce::{DigestAlgorithm, HashTransform};
     use flate2::read::MultiGzDecoder;
     use serde_json::Value;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1251,7 +1226,9 @@ mod tests {
             digest_value: "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=".parse().unwrap(),
         };
         verify_bytes("test", b"abc", Some(3), std::slice::from_ref(&hash)).unwrap();
-        assert!(verify_bytes("test", b"abd", Some(3), std::slice::from_ref(&hash)).is_err());
+        let error =
+            verify_bytes("cards.xml", b"abd", Some(3), std::slice::from_ref(&hash)).unwrap_err();
+        assert_eq!(error.to_string(), "digest mismatch for cards.xml");
         assert!(verify_bytes("test", b"abc", Some(4), std::slice::from_ref(&hash)).is_err());
         assert!(verify_bytes("test", b"abc", None, &[]).is_err());
         let mut unknown = hash.clone();

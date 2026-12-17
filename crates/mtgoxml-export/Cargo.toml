@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 mtgoxml = { path = "../..", features = ["http", "serde"] }
 cildec = "0.1.0"
+clickonce = { workspace = true, features = ["verify"] }
 clap = { version = "4.6.10", features = ["derive"] }
 flate2 = "1.1.10"
 glow = { version = "0.18.0", default-features = false }
@@ -22,7 +23,6 @@ minijinja = { version = "3.1.0", default-features = false, features = ["builtins
 roxmltree = "0.21.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sha1 = "0.11.0"
 sha2 = "0.11.0"
 similar = "3.2.1"
 tar = { version = "0.4.46", default-features = false }

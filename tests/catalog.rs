@@ -465,6 +465,7 @@ fn invalid_file_paths_are_rejected_before_url_resolution() {
         "dir/../outside.xml",
         "./cards.xml",
         "dir//cards.xml",
+        "dir/car&#9;ds.xml",
         r"C:\cards.xml",
     ] {
         let xml = format!(r#"<file name="{path}" />"#);
