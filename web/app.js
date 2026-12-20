@@ -309,6 +309,8 @@ function renderCard(record) {
     ["Rarity", record.rarity?.replaceAll("_", " ")], ["Artist", record.artist],
     ["Object type", objectType(record)],
   ];
+  const componentName = record.component?.name ?? mtgo.COMPONENT_NAME_STRING;
+  const componentVersion = record.component?.version ?? mtgo.COMPONENT_VERSION_STRING;
   const optional = [
     ["Color indicator", record.color_indicator],
     ["Supertypes", record.supertypes?.join(" ")],
@@ -319,6 +321,8 @@ function renderCard(record) {
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
     ["Defense", record.defense ?? mtgo.DEFENSE_STRING],
     ["Printed set", record.printed_set ?? mtgo.PRINTEDCARDSET_STRING],
+    ["Component", componentName],
+    ["Component version", typeof componentName === "string" ? componentVersion : undefined],
     ["Alternate name", record.alternate_name ?? mtgo.ALT_NAME_STRING],
     ["Interchangeable name", record.interchangeable_name ?? mtgo.INTERCHANGEABLE_NAME_STRING],
     ["Promo", flagLabel(record.promo ?? mtgo.IS_PROMO)],

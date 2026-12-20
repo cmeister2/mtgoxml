@@ -80,6 +80,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `DEFENSE_STRING` | `defense` | Printed text such as `4` |
 | `IS_PROMO` | `promo` | Optional boolean |
 | `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
+| `COMPONENT_NAME_STRING`, `COMPONENT_VERSION_STRING` | `component` | Object with string `name` and optional string `version` |
 | `ALT_NAME_STRING` | `alternate_name` | Alternate display name |
 | `INTERCHANGEABLE_NAME_STRING` | `interchangeable_name` | Name of an interchangeable card |
 | `UNTRADABLE` | `untradable` | Optional boolean |
@@ -130,6 +131,11 @@ For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers
 preserve an explicit zero. For example, Avatar - Grinning Demon has
 `"types":["Vanguard"]`, `"hand_modifier":-1`, and `"life_modifier":-2`.
+
+Pooling Venom (26586) has `"component":{"name":"Main Set","version":"001"}`.
+The exporter preserves leading zeros and omits `version` when absent.
+If the name is missing or is not text, both source fields stay in `mtgo`
+when present.
 
 The exporter reads `CardFrameStyle` from the manifest-verified
 `Mtgo.Shared.Parser.Attributes.dll` for this client version. For example,
