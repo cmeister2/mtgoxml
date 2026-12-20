@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use texture::Texture;
 use ureq::ResponseExt;
 
+use super::client_enums::ClientEnums;
 use super::progress::Progress;
 use super::{
     AnimatedAvatarsMetadata, ExportScope, Result, Snapshot, digest_bytes, digest_file, verify_bytes,
@@ -259,32 +260,36 @@ impl<'a> Assemblies<'a> {
     /// Resolve names only when the manifest declares the client parser assembly.
     ///
     /// # Errors
-    /// A declared assembly must download, match its manifest and contain the enum.
-    pub(super) fn frame_styles(&mut self, scope: ExportScope) -> Result<BTreeMap<i32, String>> {
+    /// A declared assembly must download, match its manifest and contain the enums.
+    pub(super) fn client_enums(&mut self, scope: ExportScope) -> Result<ClientEnums> {
         let Some(resource) = self.application.resource(ATTRIBUTES) else {
-            return Ok(BTreeMap::new());
+            return Ok(ClientEnums::default());
         };
         if resource.kind != mtgoxml::ResourceKind::Assembly {
             return Err(format!("{ATTRIBUTES} is not an assembly").into());
         }
-        let frames = match scope {
+        let names = match scope {
             ExportScope::JsonLines => {
                 // Follow the manifest URL and integrity policy of the other catalog inputs.
                 // This mode does not require the graphics CDN's HTTPS endpoint.
                 let (_, bytes) = super::fetch(self.agent, &resource.url)?;
                 verify_bytes(ATTRIBUTES, &bytes, resource.size, &resource.hashes)?;
-                crate::frame_styles::extract(&bytes)?
+                ClientEnums::extract(&bytes)?
             }
             ExportScope::WithAvatars => {
                 // Retain the archive's HTTPS capture and its original provenance.
                 let (bytes, source) = self.capture(ATTRIBUTES)?;
-                let frames = crate::frame_styles::extract(&bytes)?;
+                let names = ClientEnums::extract(&bytes)?;
                 self.attributes = Some((bytes, source));
-                frames
+                names
             }
         };
-        log::info!("Read {} frame styles from {ATTRIBUTES}", frames.len());
-        Ok(frames)
+        log::info!(
+            "Read {} frame styles and {} watermarks from {ATTRIBUTES}",
+            names.frame_styles.len(),
+            names.watermarks.len()
+        );
+        Ok(names)
     }
 
     /// Take the parser assembly from the catalog step or verify a fresh download.

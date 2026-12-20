@@ -134,6 +134,10 @@ the client applies rendering overrides. The ID can refer to different styles
 in different client versions. The library leaves [`FrameStyle::name`] empty.
 The exporter adds the name when the matching client defines it.
 
+The `watermark` field follows the same convention for `WATERMARK` and
+[`Watermark::name`]. Zero explicitly means no watermark. A missing property
+leaves the field absent.
+
 [`CardDatabase::set_metadata`] collects the source `age` and `kind` once per set
 code. It rejects conflicting fragments rather than choosing one silently. A
 friendly object's optional `source_set` identifies a different declaring fragment;

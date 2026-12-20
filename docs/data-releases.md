@@ -92,6 +92,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | Numbered subtype strings | `subtypes` | Ordered array of display names |
 | `COLOR_INDICATOR` | `color_indicator` | Printed colors in WUBRG order |
 | `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
+| `WATERMARK` | `watermark` | Object with integer `id` and optional string `name` |
 | Face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -141,13 +142,17 @@ The exporter preserves leading zeros and omits `version` when absent.
 If the name is missing or is not text, both source fields stay in `mtgo`
 when present.
 
-The exporter reads `CardFrameStyle` from the manifest-verified
+The exporter reads `CardFrameStyle` and `CardWatermark` from the manifest-verified
 `Mtgo.Shared.Parser.Attributes.dll` for this client version. For example,
 `"frame_style":{"id":11,"name":"VanguardAvatar"}` describes the catalog value
-before the client applies rendering overrides. The same ID can have a different
-name in another client version. If the enum lacks an ID or the manifest omits
-the assembly, the object contains only `id`. The separate `CardStyle.xml`
-catalog describes layouts and does not supply these names.
+before the client applies rendering overrides. Life from the Loam (23377) has
+`"watermark":{"id":14,"name":"GuildGolgari"}`. An explicit watermark of
+`{"id":0,"name":"None"}` differs from an absent field.
+
+The same ID can have a different name in another client version.
+If the enum lacks an ID or the manifest omits the assembly, the object contains
+only `id`. The separate `CardStyle.xml` catalog describes layouts and does not
+supply these names.
 
 `art_url` follows the client's primary artwork selection using the inherited art ID,
 effective frame style, and card properties. Some styles provide an artwork crop;
@@ -342,7 +347,7 @@ set of targets. If a record includes `relationships`, the browser also compares
 the exported links with the source references.
 
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
-`FRAMESTYLE` in the table above under their original names in `mtgo`.
+`WATERMARK` in the table above under their original names in `mtgo`.
 Schema 4 moves recognized values to the top level without duplicating them.
 For example, read `frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
 The browser and avatar commands accept both schemas. A fresh export from a

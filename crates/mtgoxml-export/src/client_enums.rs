@@ -1,4 +1,4 @@
-//! Frame names declared by the same MTGO client that supplied the catalog.
+//! Enum names declared by the same MTGO client that supplied the catalog.
 
 use std::collections::BTreeMap;
 
@@ -7,41 +7,59 @@ use cildec::{FieldSig, Metadata, PeImage, Rid, TableId, Token, Type};
 
 use crate::Result;
 
-/// Read the verified parser assembly without loading or executing client code.
-///
-/// # Errors
-/// Returns an error for invalid metadata or missing or ambiguous frame names.
-pub(super) fn extract(bytes: &[u8]) -> Result<BTreeMap<i32, String>> {
-    let image = PeImage::parse(bytes)?;
-    frame_names(&image.metadata()?)
+/// Client-specific names for the IDs in a single catalog.
+#[derive(Debug, Default)]
+pub(super) struct ClientEnums {
+    /// `CardFrameStyle` IDs and names.
+    pub(super) frame_styles: BTreeMap<i32, String>,
+    /// `CardWatermark` IDs and names.
+    pub(super) watermarks: BTreeMap<i32, String>,
 }
 
-/// Read only the enum's own literals. Other types in this assembly declare
-/// thousands of unrelated fields, and the frame IDs can shift between releases.
-fn frame_names(metadata: &Metadata<'_>) -> Result<BTreeMap<i32, String>> {
+impl ClientEnums {
+    /// Read the verified parser assembly without loading or executing client code.
+    ///
+    /// # Errors
+    /// Returns an error for invalid metadata or missing or ambiguous enum names.
+    pub(super) fn extract(bytes: &[u8]) -> Result<Self> {
+        let image = PeImage::parse(bytes)?;
+        Self::from_metadata(&image.metadata()?)
+    }
+
+    /// Use the same assembly and version for every enum in the catalog.
+    fn from_metadata(metadata: &Metadata<'_>) -> Result<Self> {
+        Ok(Self {
+            frame_styles: enum_names(metadata, "CardFrameStyle")?,
+            watermarks: enum_names(metadata, "CardWatermark")?,
+        })
+    }
+}
+
+/// Read only the requested enum's own literals. IDs can shift between releases.
+fn enum_names(metadata: &Metadata<'_>, enum_name: &str) -> Result<BTreeMap<i32, String>> {
     let tables = metadata.tables();
     let strings = metadata.strings();
     let mut owner = None;
     for (rid, row) in tables.iter::<TypeDefRow>() {
         // Match the named enum, even when a different namespace uses the same short name.
         let row = row?;
-        if strings.str(row.type_name)? != "CardFrameStyle"
+        if strings.str(row.type_name)? != enum_name
             || strings.str(row.type_namespace)? != "WotC.MtGO.Client.Model"
         {
             continue;
         }
         if owner.replace(rid).is_some() {
-            return Err("duplicate CardFrameStyle declaration".into());
+            return Err(format!("duplicate {enum_name} declaration").into());
         }
         if row.extends.table() != Some(TableId::TypeRef) {
-            return Err("missing CardFrameStyle base type reference".into());
+            return Err(format!("missing {enum_name} base type reference").into());
         }
         let base = tables.type_ref(row.extends.rid())?;
         if strings.str(base.type_namespace)? != "System" || strings.str(base.type_name)? != "Enum" {
-            return Err("CardFrameStyle is not an enum".into());
+            return Err(format!("{enum_name} is not an enum").into());
         }
     }
-    let owner = owner.ok_or("missing CardFrameStyle enum")?;
+    let owner = owner.ok_or_else(|| format!("missing {enum_name} enum"))?;
     let mut names = BTreeMap::new();
     for rid in tables.field_range(Rid::new(owner))? {
         // Resolve each literal through its own metadata token, independent of field order.
@@ -55,22 +73,22 @@ fn frame_names(metadata: &Metadata<'_>) -> Result<BTreeMap<i32, String>> {
         let field_id = tables.resolve_indirection(TableId::Field, rid)?;
         let value = tables
             .constant_of(Token::new(TableId::Field, field_id))?
-            .ok_or_else(|| format!("missing CardFrameStyle value for {name}"))?;
+            .ok_or_else(|| format!("missing {enum_name} value for {name}"))?;
         // Each enum member references its declaring type and an Int32 (ELEMENT_TYPE_I4).
         if name.is_empty()
             || !field.is_static()
             || signature.type_ != Type::ValueType(Token::new(TableId::TypeDef, owner))
             || value.element_type() != 0x08
         {
-            return Err(format!("invalid CardFrameStyle literal {name:?}").into());
+            return Err(format!("invalid {enum_name} literal {name:?}").into());
         }
         let id = i32::from_le_bytes(metadata.blobs().get(value.value)?.try_into()?);
         if let Some(other) = names.insert(id, name.to_owned()) {
-            return Err(format!("frame ID {id} names both {other} and {name}").into());
+            return Err(format!("{enum_name} ID {id} names both {other} and {name}").into());
         }
     }
     if names.is_empty() {
-        return Err("empty CardFrameStyle enum".into());
+        return Err(format!("empty {enum_name} enum").into());
     }
     Ok(names)
 }
@@ -79,7 +97,7 @@ fn frame_names(metadata: &Metadata<'_>) -> Result<BTreeMap<i32, String>> {
 mod tests {
     use super::*;
 
-    /// Build a small ECMA-335 metadata root with two named frame literals.
+    /// Build a small ECMA-335 metadata root with two enums that share an ID.
     fn fixture(second_id: i32) -> Vec<u8> {
         let mut strings = vec![0];
         let mut name = |text: &str| {
@@ -89,19 +107,22 @@ mod tests {
             index
         };
 
-        // The two field signatures are Int32 and valuetype TypeDef 1.
+        // Field signatures describe Int32 and the two enum types.
         let mut blobs = vec![0, 2, 6, 8, 3, 6, 0x11, 4];
+        // The second valuetype signature starts at byte 18, after two constants.
         for id in [11i32, second_id] {
             blobs.push(4);
             blobs.extend_from_slice(&id.to_le_bytes());
         }
+
+        blobs.extend_from_slice(&[3, 6, 0x11, 8]);
 
         // TypeRef, TypeDef, Field and Constant use two-byte heap and table indexes.
         let mut tables = vec![0, 0, 0, 0, 2, 0, 0, 1];
         let valid = (1u64 << 1) | (1 << 2) | (1 << 4) | (1 << 11);
         tables.extend_from_slice(&valid.to_le_bytes());
         tables.extend_from_slice(&0u64.to_le_bytes());
-        for rows in [1u32, 1, 3, 2] {
+        for rows in [1u32, 2, 5, 3] {
             tables.extend_from_slice(&rows.to_le_bytes());
         }
         let mut row = |columns: &[u16]| {
@@ -110,13 +131,17 @@ mod tests {
             }
         };
         row(&[0, name("Enum"), name("System")]);
-        let style = name("CardFrameStyle");
-        row(&[1, 0, style, name("WotC.MtGO.Client.Model"), 5, 1, 1]);
+        let model = name("WotC.MtGO.Client.Model");
+        row(&[1, 0, name("CardFrameStyle"), model, 5, 1, 1]);
+        row(&[1, 0, name("CardWatermark"), model, 5, 4, 1]);
         row(&[0x606, name("value__"), 1]);
         row(&[0x8056, name("VanguardAvatar"), 4]);
         row(&[0x8056, name("NewTreatment"), 4]);
+        row(&[0x606, name("value__"), 1]);
+        row(&[0x8056, name("GuildSelesnya"), 18]);
         row(&[8, 8, 8]);
         row(&[8, 12, 13]);
+        row(&[8, 20, 8]);
 
         // Metadata root and three stream headers, padded to four bytes.
         let mut root = b"BSJB\x01\0\x01\0\0\0\0\0\x0c\0\0\0v4.0.30319\0\0\0\0\x03\0".to_vec();
@@ -143,9 +168,10 @@ mod tests {
     fn reads_ids_from_each_client_version() -> Result<()> {
         for id in [262, 267] {
             let bytes = fixture(id);
-            let styles = frame_names(&Metadata::parse(&bytes)?)?;
+            let names = ClientEnums::from_metadata(&Metadata::parse(&bytes)?)?;
+            assert_eq!(names.watermarks[&11], "GuildSelesnya");
             assert_eq!(
-                styles,
+                names.frame_styles,
                 BTreeMap::from([(11, "VanguardAvatar".into()), (id, "NewTreatment".into())])
             );
         }
@@ -155,8 +181,8 @@ mod tests {
     /// A broken declaration must never assign an arbitrary name to an ID.
     #[test]
     fn rejects_ambiguous_names_and_bad_images() -> Result<()> {
-        assert!(extract(b"not a PE file").is_err());
-        assert!(frame_names(&Metadata::parse(&fixture(11))?).is_err());
+        assert!(ClientEnums::extract(b"not a PE file").is_err());
+        assert!(ClientEnums::from_metadata(&Metadata::parse(&fixture(11))?).is_err());
         Ok(())
     }
 }

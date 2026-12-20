@@ -67,7 +67,10 @@ const shards = {
       hand_modifier: 1, life_modifier: -2, frame_style: { id: 11, name: "VanguardAvatar" }, mtgo: {},
     })],
     "Nissa, Steward of Elements": [card(64010, "Nissa, Steward of Elements", {
-      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X" },
+      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X", WATERMARK: "0" },
+    })],
+    "Life from the Loam": [card(23377, "Life from the Loam", {
+      watermark: { id: 14, name: "GuildGolgari" },
     })],
     "Nethroi, Apex of Death": [card(80905, "Nethroi, Apex of Death", {
       supertypes: ["Legendary"], types: ["Creature"], subtypes: ["Cat", "Nightmare", "Beast"],
@@ -100,7 +103,7 @@ const index = [
   ["Éowyn, Shieldmaiden", 3, 1], ["Treasure", 3, 4], ["Testing Bundle", 3, 8],
   ["Literal <img> example", 3, 1], ["Avatar - Éowyn & Co.", 3, 1],
   ["Nissa, Steward of Elements", 3, 1], ["Nethroi, Apex of Death", 3, 1], ["Invasion of Ravnica", 3, 1],
-  ["Avatar - Congress", 3, 1],
+  ["Avatar - Congress", 3, 1], ["Life from the Loam", 3, 1],
   ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
@@ -203,9 +206,14 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await chooseName(page, "Nissa, Steward of Elements");
   await expect(field("Loyalty")).toHaveText("X");
   await expect(field("Frame style")).toHaveText("34");
+  await expect(field("Watermark")).toHaveText("0");
   expect((await rawObject(page)).mtgo.LOYALTY_STRING).toBe("X");
 
+  await chooseName(page, "Life from the Loam");
+  await expect(field("Watermark")).toHaveText("GuildGolgari (14)");
+
   await chooseName(page, "Nethroi, Apex of Death");
+  await expect(field("Watermark")).toHaveCount(0);
   await expect(field("Loyalty")).toHaveCount(0);
   await expect(field("Object type")).toHaveText("CARD");
   await expect(field("Supertypes")).toHaveText("Legendary");
