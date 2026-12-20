@@ -12,6 +12,7 @@ pub use database::{CardDatabase, CardView, ResolvedObject, ResolvedValue};
 pub use error::Error;
 pub use friendly::{
     CardType, Color, Component, FrameStyle, FriendlyObject, FriendlyValue, Rarity, Supertype,
+    Watermark,
 };
 pub use model::{CardDataFile, CardSet, CatalogId, DigitalObject, FieldValue, LookupTable};
 pub use relationships::{RelationshipIndex, Relationships};

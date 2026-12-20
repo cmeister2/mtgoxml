@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
     CardDataFile, CardDatabase, CardType, Color, Error, FrameStyle, FriendlyObject, FriendlyValue,
-    Rarity, Supertype,
+    Rarity, Supertype, Watermark,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -677,4 +677,20 @@ fn promo_labels_preserve_text_independently_of_promo_status() {
     let malformed = project("<PROMO_LABEL_STRING/>").unwrap();
     assert!(malformed.promo_label.is_none());
     assert_eq!(malformed.mtgo["PROMO_LABEL_STRING"], FriendlyValue::Flag);
+}
+
+/// Explicit zero and unknown IDs survive, while invalid watermarks retain their source forms.
+#[test]
+fn watermark_accepts_only_signed_integer_ids() {
+    assert!(project("").unwrap().watermark.is_none());
+    for id in [0, 14, 9999] {
+        let object = project(&format!(r#"<WATERMARK value="{id}"/>"#)).unwrap();
+        assert_eq!(object.watermark, Some(Watermark { id, name: None }));
+        assert!(object.mtgo.is_empty());
+    }
+    for field in ["<WATERMARK/>", r#"<WATERMARK value="2147483648"/>"#] {
+        let object = project(field).unwrap();
+        assert!(object.watermark.is_none());
+        assert!(object.mtgo.contains_key("WATERMARK"));
+    }
 }

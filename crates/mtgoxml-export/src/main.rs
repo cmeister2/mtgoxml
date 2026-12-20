@@ -18,14 +18,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use ureq::ResponseExt;
 
+use self::client_enums::ClientEnums;
 use self::progress::Progress;
 
 /// Verified style and product-image projections released alongside the card catalog.
 mod auxiliary;
 /// Captured avatar sources and native lossless animated WebP generation.
 mod avatar_assets;
-/// Frame IDs and names from the captured client assembly.
-mod frame_styles;
+/// Enum IDs and names from the captured client assembly.
+mod client_enums;
 /// Stderr progress bars and periodic plain-text updates for CI logs.
 mod progress;
 /// HTTP downloads of published GitHub release assets.
@@ -393,7 +394,7 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     // A re-export replaces the catalog even when the original probe used schema 3.
     snapshot.schema_version = SCHEMA_VERSION;
     let mut assemblies = avatar_assets::Assemblies::new(&application, &agent);
-    let frames = assemblies.frame_styles(scope)?;
+    let names = assemblies.client_enums(scope)?;
     let (artwork, config_bytes, artwork_source) = load_artwork(&application, &agent)?;
     let database = load_database(&application, |resource| Ok(fetch(&agent, &resource.url)?.1))?;
     let sets = database.set_metadata()?;
@@ -407,7 +408,7 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     )?;
     // An interrupted export leaves only a temporary gzip, never a completed asset.
     let temporary = directory.join("card-data.jsonl.gz.tmp");
-    write_database(File::create(&temporary)?, &database, &artwork, &frames)?;
+    write_database(File::create(&temporary)?, &database, &artwork, &names)?;
     fs::rename(temporary, directory.join("card-data.jsonl.gz"))?;
     fs::write(directory.join("MTGO.exe.config"), config_bytes)?;
     snapshot.object_count = Some(database.len());
@@ -634,7 +635,7 @@ fn write_database(
     writer: impl Write,
     database: &CardDatabase,
     artwork: &ArtworkResolver,
-    frames: &BTreeMap<i32, String>,
+    names: &ClientEnums,
 ) -> Result<()> {
     let mut gzip = GzBuilder::new()
         .mtime(0)
@@ -648,7 +649,10 @@ fn write_database(
         progress.set_message(object.name().unwrap_or("(unnamed object)"));
         let mut friendly = object.friendly_with_relationships(&relationships)?;
         if let Some(frame) = &mut friendly.frame_style {
-            frame.name = frames.get(&frame.id).cloned();
+            frame.name = names.frame_styles.get(&frame.id).cloned();
+        }
+        if let Some(watermark) = &mut friendly.watermark {
+            watermark.name = names.watermarks.get(&watermark.id).cloned();
         }
         friendly.art_url = artwork.for_object(&object).map(|url| url.to_string());
         serde_json::to_writer(&mut gzip, &friendly)?;
@@ -1284,19 +1288,22 @@ mod tests {
         database.insert(&application, CardDataFile::parse(r#"<CardSet id="TEST" age="7" cardsetType="future">
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><OTHER_FACE value="50"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/><WATERMARK value="14"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><WATERMARK value="0"/><OTHER_FACE value="50"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><WATERMARK value="9999"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
         database.validate().unwrap();
         let mut first = Vec::new();
         let mut second = Vec::new();
-        let frames = BTreeMap::from([
-            (3, "Modern".to_owned()),
-            (263, "TRKLCARSShowcase".to_owned()),
-        ]);
-        write_database(&mut first, &database, &artwork, &frames).unwrap();
-        write_database(&mut second, &database, &artwork, &frames).unwrap();
+        let names = ClientEnums {
+            frame_styles: BTreeMap::from([
+                (3, "Modern".to_owned()),
+                (263, "TRKLCARSShowcase".to_owned()),
+            ]),
+            watermarks: BTreeMap::from([(0, "None".to_owned()), (14, "GuildGolgari".to_owned())]),
+        };
+        write_database(&mut first, &database, &artwork, &names).unwrap();
+        write_database(&mut second, &database, &artwork, &names).unwrap();
         assert_eq!(first, second);
         let mut decoded = String::new();
         flate2::read::GzDecoder::new(first.as_slice())
@@ -1339,6 +1346,17 @@ mod tests {
             serde_json::json!({"id":263, "name":"TRKLCARSShowcase"})
         );
         assert_eq!(objects[4]["frame_style"], serde_json::json!({"id":9999}));
+        assert!(objects[0].get("watermark").is_none());
+        assert!(objects[2]["mtgo"].get("WATERMARK").is_none());
+        assert_eq!(
+            objects[2]["watermark"],
+            serde_json::json!({"id":14,"name":"GuildGolgari"})
+        );
+        assert_eq!(
+            objects[3]["watermark"],
+            serde_json::json!({"id":0,"name":"None"})
+        );
+        assert_eq!(objects[4]["watermark"], serde_json::json!({"id":9999}));
         assert_eq!(
             objects[3]["relationships"],
             serde_json::json!({"other_face":5})

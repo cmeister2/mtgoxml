@@ -186,6 +186,17 @@ pub struct FrameStyle {
     pub name: Option<String>,
 }
 
+/// The watermark on a printing, including an explicit ID of zero for no watermark.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Watermark {
+    /// Original `WATERMARK` ID, even if the client has no name for this value.
+    pub id: i32,
+    /// The `CardWatermark` name from the matching client version, when available.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub name: Option<String>,
+}
+
 /// A readable, owned view of a resolved card, token, product, or other object.
 ///
 /// Only explicitly recognized fields are promoted to friendly names. A field
@@ -317,6 +328,9 @@ pub struct FriendlyObject {
     /// `FRAMESTYLE`, with a name only when a caller supplies it.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub frame_style: Option<FrameStyle>,
+    /// `WATERMARK`, with a name only when a caller supplies it.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub watermark: Option<Watermark>,
     /// Links added by [`ResolvedObject::friendly_with_relationships`].
     /// The original MTGO references remain in [`Self::mtgo`].
     #[cfg_attr(
@@ -337,8 +351,8 @@ impl ResolvedObject<'_> {
     /// See [`FriendlyObject`] for the complete property mapping. A text
     /// `CARDSETNAME_STRING` supplies the set code. If it is absent or has another
     /// representation, the source fragment supplies the set code.
-    /// The frame ID comes from the catalog. To add a frame name, use the
-    /// `CardFrameStyle` enum from the same client version as the catalog.
+    /// The catalog supplies frame and watermark IDs. To add their names, use
+    /// `CardFrameStyle` and `CardWatermark` from the same client version.
     ///
     /// Successfully promoted fields, including `IS_FOIL`, are removed from the
     /// retained MTGO map. Unfamiliar optional values stay there unchanged.
@@ -391,6 +405,8 @@ impl ResolvedObject<'_> {
         let life_modifier = take_parsed(&mut mtgo, "STARTING_LIFE_TOTAL_CHANGE", parse_signed);
         let frame_style = take_parsed(&mut mtgo, "FRAMESTYLE", parse_signed)
             .map(|id| FrameStyle { id, name: None });
+        let watermark = take_parsed(&mut mtgo, "WATERMARK", parse_signed)
+            .map(|id| Watermark { id, name: None });
         let set = self.set_code().to_owned();
         let source_set = (self.set().id != set).then(|| self.set().id.clone());
         take_text(&mut mtgo, "CARDSETNAME_STRING");
@@ -432,6 +448,7 @@ impl ResolvedObject<'_> {
             hand_modifier,
             life_modifier,
             frame_style,
+            watermark,
             relationships: Relationships::default(),
             mtgo,
         })

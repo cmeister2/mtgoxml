@@ -279,6 +279,11 @@ function legacyInteger(value) {
   return number >= -2147483648 && number <= 2147483647 ? number : undefined;
 }
 
+/** Show a client enum name when known, or just the ID for older and unknown values. */
+function enumLabel(value, legacy) {
+  return value?.name ? `${value.name} (${value.id})` : value?.id ?? legacyInteger(legacy);
+}
+
 /** Both presence flags and positive MTGO integers enable a property. */
 function flagValue(value) {
   if (typeof value === "boolean") return value;
@@ -300,7 +305,6 @@ function modifierLabel(value) {
 /** Render the selected object without interpreting any source property as HTML. */
 function renderCard(record) {
   const mtgo = record.mtgo || {};
-  const frame = record.frame_style;
   const types = record.types ?? (flagValue(mtgo.IS_VANGUARD) ? ["Vanguard"] : undefined);
   const fields = [
     ["MTGO ID", record.id], ["Set", record.set], ["Collector number", record.collector_number],
@@ -316,7 +320,8 @@ function renderCard(record) {
     ["Supertypes", record.supertypes?.join(" ")],
     ["Card types", types?.join(" ")],
     ["Subtypes", record.subtypes?.join(" ")],
-    ["Frame style", frame?.name ? `${frame.name} (${frame.id})` : frame?.id ?? legacyInteger(mtgo.FRAMESTYLE)],
+    ["Frame style", enumLabel(record.frame_style, mtgo.FRAMESTYLE)],
+    ["Watermark", enumLabel(record.watermark, mtgo.WATERMARK)],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
     ["Defense", record.defense ?? mtgo.DEFENSE_STRING],
