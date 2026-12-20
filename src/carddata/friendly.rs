@@ -1,7 +1,9 @@
 //! Owned, readable projections of resolved MTGO objects without losing other fields.
 
+mod levels;
 mod types;
 
+pub use levels::{Level, LevelUp};
 pub use types::{CardType, Supertype};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -448,6 +450,9 @@ pub struct FriendlyObject {
     /// `DEFENSE_STRING`, preserved as printed text.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub defense: Option<String>,
+    /// Cost and stages of a complete level up ability.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub level_up: Option<Box<LevelUp>>,
     /// `IS_PROMO`, true for a presence flag or a positive integer.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub promo: Option<bool>,
@@ -590,6 +595,7 @@ impl ResolvedObject<'_> {
             power_toughness,
             loyalty,
             defense,
+            level_up: LevelUp::take_from(&mut mtgo).map(Box::new),
             promo,
             promo_label,
             printed_set,

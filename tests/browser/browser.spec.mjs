@@ -59,6 +59,13 @@ const shards = {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", PRINTED_STATS: { POWER: "*", TOUGHNESS: "X" } },
     })],
     Treasure: [card(601, "Treasure", { mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "TOKN" } })],
+    "Guul Draz Assassin": [card(36344, "Guul Draz Assassin", {
+      level_up: { cost: "1B", levels: [
+        { power: 1, toughness: 1, rules_text: "Level up {1B}" },
+        { counters_needed: 2, range: "2-3", power: 2, toughness: 2, rules_text: "" },
+        { counters_needed: 4, range: "4+", power: 4, toughness: 4, rules_text: "" },
+      ] },
+    })],
     "Testing Bundle": [card(701, "Testing Bundle", {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "BSTR" },
       rules_text: "A [b]Toolkit [i]contents[/i][/b] description. [u]Unknown[/u] [/b] <Token.Name=Faction>.",
@@ -128,6 +135,7 @@ const index = [
   ["Nissa, Steward of Elements", 3, 1], ["Nethroi, Apex of Death", 3, 1], ["Invasion of Ravnica", 3, 1],
   ["Avatar - Congress", 3, 1], ["Life from the Loam", 3, 1],
   ["Emeria's Call", 3, 1], ["Emeria, Shattered Skyclave", 3, 1],
+  ["Guul Draz Assassin", 3, 1],
   ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
@@ -225,6 +233,16 @@ test("tokens and products are opt-in and remain distinct objects", async ({ page
   await expect(page.locator("#no-art")).toBeVisible();
   await chooseName(page, "Testing Bundle");
   expect((await rawObject(page)).mtgo.DIGITAL_OBJECT_TYPE_CODE_STRING).toBe("BSTR");
+});
+
+test("level up shows the cost and all three stages in order", async ({ page }) => {
+  await openCatalog(page);
+  await chooseName(page, "Guul Draz Assassin");
+  const stats = page.locator('#card-fields dt:text-is("Level stats") + dd');
+  await expect(stats).toHaveText("Base: 1/1 · 2-3: 2/2 · 4+: 4/4");
+  await expect(page.locator('#card-fields dt:text-is("Level up cost") + dd').getByRole("img")).toHaveCount(2);
+  await chooseName(page, "Mystical Tutor");
+  await expect(stats).toHaveCount(0);
 });
 
 test("shows promoted fields and schema 3 statistics without rewriting source records", async ({ page }) => {
