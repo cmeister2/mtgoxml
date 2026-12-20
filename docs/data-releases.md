@@ -95,6 +95,9 @@ are resolved before the library's friendly projection assigns these aliases:
 | `WATERMARK` | `watermark` | `CardWatermark` ID and optional name |
 | `SECURITY_STAMP` | `security_stamp` | `CardSecurityStamp` ID and optional name |
 | `BORDER_COLOR` | `border_color` | `CardBorderColor` ID and optional name |
+| `FORM_FACTOR` | `layout.form_factor` | `FormFactor` ID and optional name |
+| `TITLE_ICON` | `layout.title_icon` | `TitleIcon` ID and optional name |
+| `TEXT_POSITION` | `layout.text_position` | `CardTextPosition` ID and optional name |
 | Face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -155,6 +158,22 @@ before the client applies rendering overrides. Life from the Loam (23377) has
 Karn, the Great Creator (133898) has `"security_stamp":{"id":1,"name":"OvalFoil"}`
 and `"border_color":{"id":2,"name":"White"}`. The stamp describes the printed
 mark. The `foil` flag describes the object itself.
+
+The exporter omits `layout` if none of its fields have a valid ID.
+Invasion of Ravnica (109794) has two layout fields.
+
+```json
+{
+  "layout": {
+    "form_factor": {"id": 1, "name": "Transform"},
+    "title_icon": {"id": 11, "name": "TDFCFront"}
+  }
+}
+```
+
+Nethroi, Apex of Death (80905) has only
+`"layout":{"text_position":{"id":3,"name":"High"}}`.
+Use `relationships` for links to other faces.
 
 The same ID can have a different name in another client version.
 If the enum lacks an ID or the manifest omits the assembly, the object contains
@@ -354,8 +373,8 @@ set of targets. If a record includes `relationships`, the browser also compares
 the exported links with the source references.
 
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
-`BORDER_COLOR` in the table above under their original names in `mtgo`.
-Schema 4 moves recognized values to the top level without duplicating them.
+`TEXT_POSITION` in the table above under their original names in `mtgo`.
+Schema 4 moves recognized values out of `mtgo` without duplicating them.
 For example, read `frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
 The browser and avatar commands accept both schemas. A fresh export from a
 schema 3 capture writes schema 4. The first comparison across this change can

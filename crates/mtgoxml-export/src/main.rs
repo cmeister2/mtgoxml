@@ -660,6 +660,15 @@ fn write_database(
         if let Some(border) = &mut friendly.border_color {
             border.name = names.border_colors.get(&border.id).cloned();
         }
+        if let Some(value) = &mut friendly.layout.form_factor {
+            value.name = names.form_factors.get(&value.id).cloned();
+        }
+        if let Some(value) = &mut friendly.layout.title_icon {
+            value.name = names.title_icons.get(&value.id).cloned();
+        }
+        if let Some(value) = &mut friendly.layout.text_position {
+            value.name = names.text_positions.get(&value.id).cloned();
+        }
         friendly.art_url = artwork.for_object(&object).map(|url| url.to_string());
         serde_json::to_writer(&mut gzip, &friendly)?;
         writeln!(gzip)?;
@@ -1295,7 +1304,8 @@ mod tests {
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/><WATERMARK value="14"/>
-            <SECURITY_STAMP value="1"/><BORDER_COLOR value="2"/></DigitalObject>
+            <SECURITY_STAMP value="1"/><BORDER_COLOR value="2"/>
+            <FORM_FACTOR value="1"/><TITLE_ICON value="11"/><TEXT_POSITION value="3"/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><WATERMARK value="0"/><OTHER_FACE value="50"/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><WATERMARK value="9999"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
@@ -1310,6 +1320,9 @@ mod tests {
             watermarks: BTreeMap::from([(0, "None".to_owned()), (14, "GuildGolgari".to_owned())]),
             security_stamps: BTreeMap::from([(1, "OvalFoil".to_owned())]),
             border_colors: BTreeMap::from([(2, "White".to_owned())]),
+            form_factors: BTreeMap::from([(1, "Transform".to_owned())]),
+            title_icons: BTreeMap::from([(11, "TDFCFront".to_owned())]),
+            text_positions: BTreeMap::from([(3, "High".to_owned())]),
         };
         write_database(&mut first, &database, &artwork, &names).unwrap();
         write_database(&mut second, &database, &artwork, &names).unwrap();
@@ -1362,6 +1375,15 @@ mod tests {
         assert_eq!(
             objects[2]["border_color"],
             serde_json::json!({"id":2,"name":"White"})
+        );
+        assert!(objects[0].get("layout").is_none());
+        assert_eq!(
+            objects[2]["layout"],
+            serde_json::json!({
+                "form_factor":{"id":1,"name":"Transform"},
+                "title_icon":{"id":11,"name":"TDFCFront"},
+                "text_position":{"id":3,"name":"High"}
+            })
         );
         assert!(objects[0].get("watermark").is_none());
         assert!(objects[2]["mtgo"].get("WATERMARK").is_none());

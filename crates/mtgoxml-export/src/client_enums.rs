@@ -18,6 +18,12 @@ pub(super) struct ClientEnums {
     pub(super) security_stamps: BTreeMap<i32, String>,
     /// `CardBorderColor` IDs and names.
     pub(super) border_colors: BTreeMap<i32, String>,
+    /// `FormFactor` IDs and names.
+    pub(super) form_factors: BTreeMap<i32, String>,
+    /// `TitleIcon` IDs and names.
+    pub(super) title_icons: BTreeMap<i32, String>,
+    /// `CardTextPosition` IDs and names.
+    pub(super) text_positions: BTreeMap<i32, String>,
 }
 
 impl ClientEnums {
@@ -37,6 +43,9 @@ impl ClientEnums {
             watermarks: enum_names(metadata, "CardWatermark")?,
             security_stamps: enum_names(metadata, "CardSecurityStamp")?,
             border_colors: enum_names(metadata, "CardBorderColor")?,
+            form_factors: enum_names(metadata, "FormFactor")?,
+            title_icons: enum_names(metadata, "TitleIcon")?,
+            text_positions: enum_names(metadata, "CardTextPosition")?,
         })
     }
 }
@@ -118,6 +127,9 @@ mod tests {
             ("CardWatermark", "GuildSelesnya"),
             ("CardSecurityStamp", "TestStamp"),
             ("CardBorderColor", "TestBorder"),
+            ("FormFactor", "Transform"),
+            ("TitleIcon", "TDFCFront"),
+            ("CardTextPosition", "High"),
         ];
         let count = extra.len() as u32;
         // Field signatures describe Int32 and the first enum type.
@@ -197,6 +209,9 @@ mod tests {
             assert_eq!(names.watermarks[&11], "GuildSelesnya");
             assert_eq!(names.security_stamps[&11], "TestStamp");
             assert_eq!(names.border_colors[&11], "TestBorder");
+            assert_eq!(names.form_factors[&11], "Transform");
+            assert_eq!(names.title_icons[&11], "TDFCFront");
+            assert_eq!(names.text_positions[&11], "High");
             assert_eq!(
                 names.frame_styles,
                 BTreeMap::from([(11, "VanguardAvatar".into()), (id, "NewTreatment".into())])

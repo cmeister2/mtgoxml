@@ -709,3 +709,39 @@ fn stamp_and_border_preserve_their_own_ids() {
     assert!(bad.border_color.is_none());
     assert_eq!(bad.mtgo.len(), 2);
 }
+
+/// Keep layout fields independent of one another and of face relationships.
+#[test]
+fn layout_preserves_zero_unknown_and_malformed_values() {
+    let card =
+        project(r#"<FORM_FACTOR value="0"/><TITLE_ICON value="9999"/><TEXT_POSITION value="-1"/>"#)
+            .unwrap();
+    assert_eq!(card.layout.form_factor.unwrap().id, 0);
+    assert_eq!(card.layout.title_icon.unwrap().id, 9999);
+    assert_eq!(card.layout.text_position.unwrap().id, -1);
+    assert!(card.mtgo.is_empty());
+
+    let bad = project(r#"<FORM_FACTOR/><TITLE_ICON value="front"/><TEXT_POSITION value="3.5"/>"#)
+        .unwrap();
+    assert!(bad.layout.is_empty());
+    assert_eq!(bad.mtgo.len(), 3);
+}
+
+/// Each layout member is optional and older records have no layout.
+#[cfg(feature = "serde")]
+#[test]
+fn layout_omits_missing_members_and_empty_objects() {
+    let empty = serde_json::to_value(project("").unwrap()).unwrap();
+    assert!(empty.get("layout").is_none());
+    let older: FriendlyObject = serde_json::from_value(empty).unwrap();
+    assert!(older.layout.is_empty());
+
+    let card = project(r#"<TITLE_ICON value="3"/><FORM_FACTOR value="invalid"/>"#).unwrap();
+    let json = serde_json::to_value(&card).unwrap();
+    assert_eq!(json["layout"], serde_json::json!({"title_icon":{"id":3}}));
+    assert_eq!(json["mtgo"], serde_json::json!({"FORM_FACTOR":"invalid"}));
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        card
+    );
+}
