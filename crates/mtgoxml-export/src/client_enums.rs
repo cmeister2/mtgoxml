@@ -14,6 +14,10 @@ pub(super) struct ClientEnums {
     pub(super) frame_styles: BTreeMap<i32, String>,
     /// `CardWatermark` IDs and names.
     pub(super) watermarks: BTreeMap<i32, String>,
+    /// `CardSecurityStamp` IDs and names.
+    pub(super) security_stamps: BTreeMap<i32, String>,
+    /// `CardBorderColor` IDs and names.
+    pub(super) border_colors: BTreeMap<i32, String>,
 }
 
 impl ClientEnums {
@@ -31,6 +35,8 @@ impl ClientEnums {
         Ok(Self {
             frame_styles: enum_names(metadata, "CardFrameStyle")?,
             watermarks: enum_names(metadata, "CardWatermark")?,
+            security_stamps: enum_names(metadata, "CardSecurityStamp")?,
+            border_colors: enum_names(metadata, "CardBorderColor")?,
         })
     }
 }
@@ -97,7 +103,7 @@ fn enum_names(metadata: &Metadata<'_>, enum_name: &str) -> Result<BTreeMap<i32, 
 mod tests {
     use super::*;
 
-    /// Build a small ECMA-335 metadata root with two enums that share an ID.
+    /// Build a small ECMA-335 metadata root with several enums that share an ID.
     fn fixture(second_id: i32) -> Vec<u8> {
         let mut strings = vec![0];
         let mut name = |text: &str| {
@@ -107,7 +113,14 @@ mod tests {
             index
         };
 
-        // Field signatures describe Int32 and the two enum types.
+        // Each additional enum has one literal with the same test ID as VanguardAvatar.
+        let extra = [
+            ("CardWatermark", "GuildSelesnya"),
+            ("CardSecurityStamp", "TestStamp"),
+            ("CardBorderColor", "TestBorder"),
+        ];
+        let count = extra.len() as u32;
+        // Field signatures describe Int32 and the first enum type.
         let mut blobs = vec![0, 2, 6, 8, 3, 6, 0x11, 4];
         // The second valuetype signature starts at byte 18, after two constants.
         for id in [11i32, second_id] {
@@ -115,14 +128,17 @@ mod tests {
             blobs.extend_from_slice(&id.to_le_bytes());
         }
 
-        blobs.extend_from_slice(&[3, 6, 0x11, 8]);
+        for index in 0..count {
+            // A TypeDefOrRef coded index uses two tag bits.
+            blobs.extend_from_slice(&[3, 6, 0x11, ((index + 2) << 2) as u8]);
+        }
 
         // TypeRef, TypeDef, Field and Constant use two-byte heap and table indexes.
         let mut tables = vec![0, 0, 0, 0, 2, 0, 0, 1];
         let valid = (1u64 << 1) | (1 << 2) | (1 << 4) | (1 << 11);
         tables.extend_from_slice(&valid.to_le_bytes());
         tables.extend_from_slice(&0u64.to_le_bytes());
-        for rows in [1u32, 2, 5, 3] {
+        for rows in [1u32, 1 + count, 3 + 2 * count, 2 + count] {
             tables.extend_from_slice(&rows.to_le_bytes());
         }
         let mut row = |columns: &[u16]| {
@@ -133,15 +149,24 @@ mod tests {
         row(&[0, name("Enum"), name("System")]);
         let model = name("WotC.MtGO.Client.Model");
         row(&[1, 0, name("CardFrameStyle"), model, 5, 1, 1]);
-        row(&[1, 0, name("CardWatermark"), model, 5, 4, 1]);
+        for (index, (kind, _)) in extra.iter().enumerate() {
+            // Each additional type owns a value field and a literal.
+            row(&[1, 0, name(kind), model, 5, 4 + 2 * index as u16, 1]);
+        }
         row(&[0x606, name("value__"), 1]);
         row(&[0x8056, name("VanguardAvatar"), 4]);
         row(&[0x8056, name("NewTreatment"), 4]);
-        row(&[0x606, name("value__"), 1]);
-        row(&[0x8056, name("GuildSelesnya"), 18]);
+        for (index, (_, literal)) in extra.iter().enumerate() {
+            // Each signature occupies four bytes in the blob heap.
+            row(&[0x606, name("value__"), 1]);
+            row(&[0x8056, name(literal), 18 + 4 * index as u16]);
+        }
         row(&[8, 8, 8]);
         row(&[8, 12, 13]);
-        row(&[8, 20, 8]);
+        for index in 0..count as u16 {
+            // The literal's Field row is the parent of its constant.
+            row(&[8, (5 + 2 * index) << 2, 8]);
+        }
 
         // Metadata root and three stream headers, padded to four bytes.
         let mut root = b"BSJB\x01\0\x01\0\0\0\0\0\x0c\0\0\0v4.0.30319\0\0\0\0\x03\0".to_vec();
@@ -170,6 +195,8 @@ mod tests {
             let bytes = fixture(id);
             let names = ClientEnums::from_metadata(&Metadata::parse(&bytes)?)?;
             assert_eq!(names.watermarks[&11], "GuildSelesnya");
+            assert_eq!(names.security_stamps[&11], "TestStamp");
+            assert_eq!(names.border_colors[&11], "TestBorder");
             assert_eq!(
                 names.frame_styles,
                 BTreeMap::from([(11, "VanguardAvatar".into()), (id, "NewTreatment".into())])

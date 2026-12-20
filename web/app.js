@@ -322,6 +322,8 @@ function renderCard(record) {
     ["Subtypes", record.subtypes?.join(" ")],
     ["Frame style", enumLabel(record.frame_style, mtgo.FRAMESTYLE)],
     ["Watermark", enumLabel(record.watermark, mtgo.WATERMARK)],
+    ["Security stamp", enumLabel(record.security_stamp, mtgo.SECURITY_STAMP)],
+    ["Border color", enumLabel(record.border_color, mtgo.BORDER_COLOR)],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
     ["Defense", record.defense ?? mtgo.DEFENSE_STRING],

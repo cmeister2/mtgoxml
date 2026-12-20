@@ -76,6 +76,7 @@ const shards = {
       supertypes: ["Legendary"], types: ["Creature"], subtypes: ["Cat", "Nightmare", "Beast"],
       object_type: "CARD", power_toughness: "5/5", alternate_name: "Biollante, Plant Beast Form",
       component: { name: "IKO Promo Cards" }, promo_label: "",
+      security_stamp: { id: 1, name: "OvalFoil" },
       set: "PRM", printed_set: "IKO", promo: true, frame_style: { id: 77, name: "IKOShowcaseToho" }, mtgo: {},
     })],
     "Invasion of Ravnica": [card(109794, "Invasion of Ravnica", {
@@ -225,6 +226,8 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Set")).toHaveText("PRM");
   await expect(field("Printed set")).toHaveText("IKO");
   await expect(field("Component")).toHaveText("IKO Promo Cards");
+  await expect(field("Security stamp")).toHaveText("OvalFoil (1)");
+  await expect(field("Border color")).toHaveCount(0);
   await expect(field("Component version")).toHaveCount(0);
   await expect(field("Promo")).toHaveText("Yes");
   await expect(field("Promo label")).toHaveCount(0);
