@@ -310,6 +310,7 @@ function renderCard(record) {
     ["Object type", objectType(record)],
   ];
   const optional = [
+    ["Supertypes", record.supertypes?.join(" ")],
     ["Card types", types?.join(" ")],
     ["Frame style", frame?.name ? `${frame.name} (${frame.id})` : frame?.id ?? legacyInteger(mtgo.FRAMESTYLE)],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],

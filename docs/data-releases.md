@@ -84,6 +84,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `UNTRADABLE` | `untradable` | Optional boolean |
 | `STARTING_HAND_SIZE_CHANGE` | `hand_modifier` | Signed integer |
 | `STARTING_LIFE_TOTAL_CHANGE` | `life_modifier` | Signed integer |
+| `IS_BASICLAND`, `IS_LEGENDARY`, `HAS_SNOW_TYPE`, `IS_ENCHANT_WORLD` | `supertypes` | Basic, Legendary, Snow, World in that order |
 | Card type flags | `types` | Ordered array of Magic card types |
 | `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
 
@@ -102,6 +103,10 @@ Dungeon, Plane, Phenomenon, and Vanguard. Each name maps to `IS_` plus the upper
 name, except for `INSTANT` and `SORCERY`. A presence flag or a positive integer
 enables a type. Wall (115) has `"types":["Artifact","Creature"]`. Its token flag
 stays in `mtgo`. Products and other objects without enabled types omit `types`.
+
+The same flag rules apply to `supertypes`. Snow-Covered Forest (5927) has
+`["Basic","Snow"]` and Dark Depths (24583) has `["Legendary","Snow"]`. Both
+have `"types":["Land"]`. The exporter omits empty `supertypes` arrays.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers
