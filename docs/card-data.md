@@ -125,6 +125,10 @@ the cost and all three stages can be read.
 [`FaceAttributes`] with no separate catalog ID. Each group's `mtgo` map
 keeps its own unrecognized fields and values.
 
+The optional `prototype` uses [`FaceAttributes`] for the alternate mana cost
+and characteristics. The printed `power_toughness` comes from the group's
+own `POWERTOUGHNESS_STRING`.
+
 The optional [`Component`] groups the catalog component name and version.
 A version such as `001` stays as text. A version without a text name stays
 in `mtgo`.

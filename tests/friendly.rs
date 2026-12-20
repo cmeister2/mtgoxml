@@ -480,6 +480,67 @@ fn room_json_round_trips() {
     );
 }
 
+/// Prototype costs and statistics come from their own group.
+#[test]
+fn prototype_preserves_local_engine_fields() {
+    let object = project(
+        r#"<PROTOTYPE value="1"/><MANA_COST_STRING value="8"/>
+        <POWERTOUGHNESS_STRING value="8/8"/><PROTOTYPE_ATTRIBUTES_LIST>
+          <MANA_COST_STRING value="2GG"/><CONVERTED_MANA_COST value="4"/>
+          <COLOR value="COLOR_GREEN"/><POWERTOUGHNESS_STRING value="3/3"/>
+          <POWER value="3"/><TOUGHNESS value="3"/>
+        </PROTOTYPE_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    assert_eq!(object.mana_cost.as_deref(), Some("8"));
+    assert_eq!(object.power_toughness.as_deref(), Some("8/8"));
+    let prototype = object.prototype.unwrap();
+    assert_eq!(prototype.mana_cost.as_deref(), Some("2GG"));
+    assert_eq!(prototype.mana_value, Some(4));
+    assert_eq!(prototype.colors, Some(vec![Color::Green]));
+    assert_eq!(prototype.power_toughness.as_deref(), Some("3/3"));
+    assert_eq!(prototype.mtgo["POWER"], FriendlyValue::Text("3".into()));
+    assert_eq!(prototype.mtgo["TOUGHNESS"], FriendlyValue::Text("3".into()));
+    assert!(object.mtgo.is_empty());
+}
+
+/// Incomplete groups and disabled flags remain recoverable.
+#[test]
+fn prototype_requires_an_enabled_flag_and_text_cost() {
+    for fields in [
+        r#"<PROTOTYPE/><PROTOTYPE_ATTRIBUTES_LIST value="invalid"/>"#,
+        r#"<PROTOTYPE/><PROTOTYPE_ATTRIBUTES_LIST><MANA_COST_STRING/></PROTOTYPE_ATTRIBUTES_LIST>"#,
+        r#"<PROTOTYPE value="0"/><PROTOTYPE_ATTRIBUTES_LIST><MANA_COST_STRING value="1"/></PROTOTYPE_ATTRIBUTES_LIST>"#,
+    ] {
+        let object = project(fields).unwrap();
+        assert!(object.prototype.is_none());
+        assert_eq!(object.mtgo.len(), 2);
+    }
+}
+
+/// A prototype has no invented name or object ID.
+#[cfg(feature = "serde")]
+#[test]
+fn prototype_json_round_trips() {
+    let object = project(
+        r#"<PROTOTYPE/><PROTOTYPE_ATTRIBUTES_LIST>
+        <MANA_COST_STRING value="2GG"/><POWERTOUGHNESS_STRING value="3/3"/>
+        <POWER value="3"/></PROTOTYPE_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    let json = serde_json::to_value(&object).unwrap();
+    assert_eq!(
+        json["prototype"],
+        serde_json::json!({
+            "mana_cost":"2GG", "power_toughness":"3/3", "mtgo":{"POWER":"3"}
+        })
+    );
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        object
+    );
+}
+
 /// The owned view retains clone overrides and every unpromoted nested value form.
 #[test]
 fn clone_inheritance_and_nested_source_fields_are_preserved() {

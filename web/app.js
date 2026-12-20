@@ -338,6 +338,8 @@ function appendFace(label, face) {
     renderManaCost(mana, cost);
     description.append(" ", mana);
   }
+  const stats = face.power_toughness ?? face.POWERTOUGHNESS_STRING;
+  if (typeof stats === "string" && stats) description.append(" ", stats);
   if (typeof rules === "string" && rules) {
     const text = document.createElement("div");
     text.className = "source-text";
@@ -410,6 +412,9 @@ function renderCard(record) {
   if (record.room || flagValue(mtgo.IS_ROOM)) {
     appendFace("Left door", record.room?.left ?? mtgo.LEFT_HALF_ATTRIBUTES_LIST);
     appendFace("Right door", record.room?.right ?? mtgo.RIGHT_HALF_ATTRIBUTES_LIST);
+  }
+  if (record.prototype || flagValue(mtgo.PROTOTYPE)) {
+    appendFace("Prototype", record.prototype ?? mtgo.PROTOTYPE_ATTRIBUTES_LIST);
   }
   elements["card-name"].textContent = record.name;
   renderText(elements["rules-text"], record.rules_text || "No rules text.");
