@@ -28,6 +28,7 @@ const mimeTypes = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
 };
@@ -51,7 +52,7 @@ const server = createServer(async (request, response) => {
       response.end();
       return;
     }
-    const relative = pathname.slice(basePath.length) || "index.html";
+    const relative = pathname.slice(basePath.length) + (pathname.endsWith("/") ? "index.html" : "");
     const alternateIndex = relative === "index.html" && indexFile;
     const filename = alternateIndex || path.resolve(root, relative);
     if (!alternateIndex && filename !== root && !filename.startsWith(root + path.sep)) {

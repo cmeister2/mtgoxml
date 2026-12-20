@@ -9,8 +9,8 @@ code, and catalog ID, matching the client rather than a set-name property alias.
 
 These filenames belong to the client's store image pipeline; they do not replace
 card or avatar artwork selection. URL construction and image availability remain
-separate in the library. The dataset exporter adds available `image_url` values
-alongside filenames in [the generated client data](data-releases.md).
+separate in the library. The dataset exporter adds `image_url` alongside each filename.
+See [the client data format](data-releases.md#client-data-json-lines-schema-version-1) for image availability checks.
 See the Rustdoc for supported regex syntax, formatting behavior, and bounded parsing options.
 
 ```rust

@@ -1,13 +1,17 @@
-//! Available product artwork from the client's configured Store2 directory.
+//! Resolve product artwork from the client's configured Store2 directory.
 
 use std::collections::BTreeMap;
 
 use mtgoxml::{ArtworkResolver, Url};
+use rustls::CertificateError;
 use ureq::ResponseExt;
 
 use super::Result;
 
-/// Resolve each generated filename once without downloading image bodies.
+/// The publisher's artwork host, which supports HTTPS for the client's HTTP URLs.
+const PUBLISHER: &str = "mtgo.patch.daybreakgames.com";
+
+/// Probe each generated filename at most once without downloading image bodies.
 pub(super) struct StoreImages {
     /// Optional Store2 location selected by the client configuration.
     base_url: Option<Url>,
@@ -15,6 +19,8 @@ pub(super) struct StoreImages {
     agent: ureq::Agent,
     /// Successful and unavailable outcomes for filenames already requested.
     cache: BTreeMap<String, Option<String>>,
+    /// Rows using configured URLs since the publisher's certificate expired.
+    unchecked: usize,
 }
 
 impl StoreImages {
@@ -24,29 +30,37 @@ impl StoreImages {
             base_url: artwork.store2_base_url().cloned(),
             agent: agent.clone(),
             cache: BTreeMap::new(),
+            unchecked: 0,
         }
     }
 
-    /// Return an available image URL, or null for empty names and missing images.
+    /// Count rows whose image availability could not be checked in this export.
+    pub(super) fn unchecked_count(&self) -> Option<usize> {
+        (self.unchecked > 0).then_some(self.unchecked)
+    }
+
+    /// Resolve a store image, retaining the configured HTTPS link during certificate expiry.
     ///
     /// # Errors
     ///
-    /// Errors stop the export when the request fails or returns an unexpected
-    /// status or content type. Only HTTP 404 and 410 mean an unavailable image.
+    /// Other request errors, unexpected statuses and invalid content types stop the export.
+    /// Only HTTP 404 and 410 mean an unavailable image.
     pub(super) fn resolve(&mut self, image_name: Option<&str>) -> Result<Option<String>> {
+        self.resolve_with(image_name, Self::request)
+    }
+
+    /// Keep observed hits and misses separate from untested links for this directory.
+    fn resolve_with(
+        &mut self,
+        image_name: Option<&str>,
+        probe: impl FnOnce(&ureq::Agent, &Url) -> Result<Option<String>>,
+    ) -> Result<Option<String>> {
         let Some(name) = image_name.filter(|name| !name.is_empty()) else {
             return Ok(None);
         };
         if let Some(cached) = self.cache.get(name) {
             return Ok(cached.clone());
         }
-        let result = self.request(name)?;
-        self.cache.insert(name.to_owned(), result.clone());
-        Ok(result)
-    }
-
-    /// Probe the configured Store2 location while preserving the exact filename.
-    fn request(&self, name: &str) -> Result<Option<String>> {
         let Some(mut url) = self.base_url.clone() else {
             return Ok(None);
         };
@@ -55,9 +69,30 @@ impl StoreImages {
             .pop_if_empty()
             .push(name);
         let url = transport_url(&url)?;
+        if self.unchecked == 0 {
+            match probe(&self.agent, &url) {
+                Ok(result) => {
+                    self.cache.insert(name.to_owned(), result.clone());
+                    return Ok(result);
+                }
+                Err(error) if publisher_certificate_expired(&url, error.as_ref()) => {
+                    log::warn!(
+                        "The certificate for {PUBLISHER} expired. Keeping configured HTTPS URLs \
+                         without further store image checks for this export."
+                    );
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        // The verified client configuration and filename supply the entire URL.
+        self.unchecked += 1;
+        Ok(Some(url.into()))
+    }
+
+    /// Probe the configured Store2 location while preserving the exact filename.
+    fn request(agent: &ureq::Agent, url: &Url) -> Result<Option<String>> {
         log::debug!("HEAD {url}");
-        let response = self
-            .agent
+        let response = agent
             .head(url.as_str())
             .config()
             .http_status_as_error(false)
@@ -85,6 +120,25 @@ impl StoreImages {
     }
 }
 
+/// Only an expired certificate on the official HTTPS endpoint can suspend probes.
+fn publisher_certificate_expired(url: &Url, error: &(dyn std::error::Error + 'static)) -> bool {
+    if url.scheme() != "https" || url.host_str() != Some(PUBLISHER) || url.port().is_some() {
+        return false;
+    }
+    // Rustls can report expiry directly or inside a handshake I/O error.
+    let tls = match error.downcast_ref::<ureq::Error>() {
+        Some(ureq::Error::Rustls(tls)) => Some(tls),
+        Some(ureq::Error::Io(io)) => io.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
+        _ => None,
+    };
+    matches!(
+        tls,
+        Some(rustls::Error::InvalidCertificate(
+            CertificateError::Expired | CertificateError::ExpiredContext { .. }
+        ))
+    )
+}
+
 /// Restrict artwork locations and use HTTPS for the publisher's graphics endpoint.
 fn transport_url(url: &Url) -> Result<Url> {
     if !matches!(url.scheme(), "http" | "https")
@@ -96,7 +150,7 @@ fn transport_url(url: &Url) -> Result<Url> {
         return Err("invalid store image URL".into());
     }
     let mut url = url.clone();
-    if url.scheme() == "http" && url.host_str() == Some("mtgo.patch.daybreakgames.com") {
+    if url.scheme() == "http" && url.host_str() == Some(PUBLISHER) {
         url.set_scheme("https")
             .map_err(|()| "could not upgrade publisher URL")?;
     }
@@ -107,6 +161,8 @@ fn transport_url(url: &Url) -> Result<Url> {
 mod tests {
     use super::*;
     use mockito::{Matcher, Server};
+    use rustls::pki_types::UnixTime;
+    use std::io;
     use std::net::TcpListener;
     use std::time::Duration;
 
@@ -263,6 +319,82 @@ mod tests {
         let error = images.resolve(Some("disconnect.png")).unwrap_err();
         assert!(error.downcast_ref::<ureq::Error>().is_some(), "{error}");
         assert!(!images.cache.contains_key("disconnect.png"));
+        Ok(())
+    }
+
+    /// Certificate expiry stops probes for one export while preserving known hits and misses.
+    #[test]
+    fn expired_publisher_certificate_keeps_configured_https_links() -> Result<()> {
+        let root = Url::parse("http://mtgo.patch.daybreakgames.com/Graphics")?;
+        let expected = "https://mtgo.patch.daybreakgames.com/Graphics/Store2/A%20&%20B.png";
+        let expired = CertificateError::ExpiredContext {
+            time: UnixTime::since_unix_epoch(Duration::from_secs(2)),
+            not_after: UnixTime::since_unix_epoch(Duration::from_secs(1)),
+        };
+        for error in [
+            ureq::Error::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                rustls::Error::InvalidCertificate(expired),
+            )),
+            ureq::Error::Rustls(rustls::Error::InvalidCertificate(CertificateError::Expired)),
+        ] {
+            let mut images = resolver(&root, true)?;
+            let known = "https://example.test/redirected.png";
+            images.resolve_with(Some("known.png"), |_, _| Ok(Some(known.into())))?;
+            images.resolve_with(Some("missing.png"), |_, _| Ok(None))?;
+            assert_eq!(images.unchecked_count(), None);
+            let result = images.resolve_with(Some("A & B.png"), |_, url| {
+                assert_eq!(url.as_str(), expected);
+                Err(error.into())
+            })?;
+            assert_eq!(result.as_deref(), Some(expected));
+
+            let no_request = |_: &ureq::Agent, _: &Url| Err("unexpected request".into());
+            for (name, expected) in [
+                ("known.png", Some(known)),
+                ("missing.png", None),
+                ("", None),
+                ("A & B.png", Some(expected)),
+                (
+                    "other.png",
+                    Some("https://mtgo.patch.daybreakgames.com/Graphics/Store2/other.png"),
+                ),
+            ] {
+                let result = images.resolve_with(Some(name), no_request)?;
+                assert_eq!(result.as_deref(), expected);
+            }
+            assert_eq!(images.unchecked_count(), Some(3));
+        }
+        Ok(())
+    }
+
+    /// Other hosts and other failures still fail closed, even with a similar error message.
+    #[test]
+    fn other_tls_and_io_errors_still_stop_resolution() -> Result<()> {
+        let official = "https://mtgo.patch.daybreakgames.com/Graphics";
+        let tls = |reason| ureq::Error::Rustls(rustls::Error::InvalidCertificate(reason));
+        for (root, error) in [
+            (
+                "https://example.test/Graphics",
+                tls(CertificateError::Expired),
+            ),
+            (
+                "https://mtgo.patch.daybreakgames.com:444/Graphics",
+                tls(CertificateError::Expired),
+            ),
+            (official, tls(CertificateError::UnknownIssuer)),
+            (official, tls(CertificateError::NotValidForName)),
+            (
+                official,
+                ureq::Error::Io(io::Error::other("certificate expired")),
+            ),
+        ] {
+            let mut images = resolver(&Url::parse(root)?, true)?;
+            let result = images.resolve_with(Some("failed.png"), |_, _| Err(error.into()));
+            assert!(result.is_err());
+            assert_eq!(images.unchecked_count(), None);
+            assert!(images.cache.is_empty());
+        }
         Ok(())
     }
 

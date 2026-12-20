@@ -35,6 +35,8 @@ same release and `Success` gates. Other jobs test their selected packages withou
 
 The `JSONL artifacts` CI job generates data for every pull request and push to `main`.
 It captures the current upstream MTGO manifests and exports three compressed JSON Lines files, including store image URLs.
+If the official artwork certificate expires, the job keeps the configured HTTPS links.
+The [snapshot](data-releases.md#client-data-json-lines-schema-version-1) and release notes report the number of store records with unchecked URLs.
 The downloadable `mtgo-jsonl-<commit>` artifact also contains captured manifests, source XML, artwork configuration, metadata, and checksums.
 GitHub retains the artifact for seven days. This job does not render avatars or publish a data release.
 The release and `Success` jobs require a successful JSONL export and artifact upload.
@@ -75,11 +77,10 @@ those fixtures relative to their new package location.
 
 ## Website templates
 
-The card browser and avatar gallery HTML live in `templates/index.html` and
-`templates/avatars.html`. The exporter embeds and renders them with MiniJinja;
-building a site requires no separate template files or template runtime.
-Dynamic HTML values are escaped by the template engine. JavaScript and CSS
-remain in `web/`.
+The card browser and galleries use `templates/index.html`, `templates/vanguards.html`,
+and `templates/avatars.html`. The exporter embeds these templates and renders
+them with MiniJinja. The site build needs no separate template files or template
+runtime. MiniJinja escapes dynamic HTML values. JavaScript and CSS live in `web/`.
 
 ## Releases
 

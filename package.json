@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
-    "@semantic-release-cargo/semantic-release-cargo": "2.4.84"
+    "@semantic-release-cargo/semantic-release-cargo": "2.4.84",
+    "minijinja-js": "3.1.0"
   }
 }

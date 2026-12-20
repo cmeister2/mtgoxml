@@ -1,9 +1,30 @@
 # Card browser
 
-Search by card name, choose a printing, and view MTGO details and CDN artwork.
+Search by card name, choose a printing, and view MTGO details and artwork.
+The artwork comes from the MTGO content delivery network (CDN).
 Rules and flavor text display supported formatting and mana symbols using
 [Mana](https://mana.andrewgioia.com/) from jsDelivr. **Full MTGO data** shows the
 original record, including unmodified text and properties.
+
+## Vanguard gallery
+
+The [Vanguard gallery](https://cmeister2.github.io/mtgoxml/vanguards/) lists
+every object with an effective `IS_VANGUARD` value of 1 or more, across all sets.
+All portraits appear on one scrollable page. Search by name, artist, or catalog ID.
+**With rules** and **Cosmetic** separate entries with rules text from those
+without it. **Animated** shows avatars with a premium effect, even if the
+snapshot lacks a preview.
+
+Select a portrait to see the rules, changes to starting hand size and life,
+and a link to the exact entry in the card browser. Use the left and right arrow
+keys to move through the results. The URL retains the search, filter, and sort order.
+
+The browser loads still images directly from the MTGO CDN as you scroll.
+GitHub Pages uses HTTPS. If an image fails to load, select the entry and
+choose **Retry artwork**. **Play animation** loads the same WebP file as the
+animated avatar gallery. The site stores each preview only once.
+
+## Animated avatars
 
 The [animated avatar gallery](https://cmeister2.github.io/mtgoxml/avatars/)
 provides quality-90 WebP previews and a
@@ -35,14 +56,17 @@ cargo run --locked --release -p mtgoxml-export -- site /tmp/mtgo-snapshot _site
 npm run serve
 ```
 
-Open `http://localhost:4173/`. The preview server requires Node and binds to the
-local computer. It needs no npm dependencies.
+Open `http://127.0.0.1:4173/` for the card browser or
+`http://127.0.0.1:4173/vanguards/` for the Vanguard gallery.
+The preview server requires Node and binds to the local computer.
+It needs no npm dependencies.
 
 The output directory must be absent or empty. Site generation verifies the
 snapshot and runs offline; viewing artwork requests images from the MTGO CDN.
 Images may be crops or include a frame. Some objects have no artwork URL.
-The avatar gallery uses locally generated site assets when the selected snapshot
-contains completed avatar sidecars. Legacy releases require the native
+The Vanguard gallery works with or without animation files. The animated avatar
+gallery uses locally generated site assets when the selected snapshot contains
+completed avatar sidecars. Legacy releases require the native
 [`avatars` command](data-releases.md#run-the-exporter-locally) to add those assets locally.
 
 ## Deployment
@@ -86,4 +110,5 @@ npm run test:browser
 ```
 
 Browser tests serve `web/` under the `/mtgoxml/` project path and supply catalog
-and image responses in memory.
+and image responses in memory. The tests use `minijinja-js` to render the
+Vanguard template with sample data.

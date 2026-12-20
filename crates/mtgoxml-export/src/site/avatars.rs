@@ -62,14 +62,18 @@ struct Manifest<'a> {
     avatars: Vec<Value>,
 }
 
-/// Build the optional gallery inside the caller's unpublished staging directory.
+/// Build the optional gallery and share its verified preview URLs by catalog ID.
 ///
 /// # Errors
 /// Returns an error for invalid index records, unsafe or duplicate archive paths,
 /// nonordinary entries, missing or corrupt indexed WebPs, size limits, or I/O failures.
-pub(super) fn build(input: &Path, output: &Path, snapshot: &Snapshot) -> Result<()> {
+pub(super) fn build(
+    input: &Path,
+    output: &Path,
+    snapshot: &Snapshot,
+) -> Result<BTreeMap<u64, String>> {
     let Some(metadata) = &snapshot.animated_avatars else {
-        return Ok(());
+        return Ok(BTreeMap::new());
     };
     let mut rows = verify_animated_index(input, metadata)?;
     if rows.len() > MAX_AVATARS {
@@ -111,6 +115,7 @@ pub(super) fn build(input: &Path, output: &Path, snapshot: &Snapshot) -> Result<
     let directory = output.join("avatars");
     fs::create_dir_all(directory.join("assets"))?;
     let mut previews = publish_assets(input, &directory.join("assets"), &expected)?;
+    let mut urls = BTreeMap::new();
     for row in &mut rows {
         // Release paths, hashes and encoding metadata keep their original meaning.
         if row.get("status").and_then(Value::as_str) == Some("rendered") {
@@ -122,6 +127,9 @@ pub(super) fn build(input: &Path, output: &Path, snapshot: &Snapshot) -> Result<
             let preview = previews
                 .remove(path)
                 .ok_or("rendered avatar is missing its published preview")?;
+            let id = row["id"].as_u64().ok_or("missing avatar ID")?;
+            let url = preview["url"].as_str().ok_or("missing preview URL")?;
+            urls.insert(id, url.to_owned());
             row.as_object_mut()
                 .ok_or("avatar index row must be an object")?
                 .insert("preview".into(), preview);
@@ -145,7 +153,7 @@ pub(super) fn build(input: &Path, output: &Path, snapshot: &Snapshot) -> Result<
         directory.join("index.html"),
         super::render_template("avatars.html", &manifest)?,
     )?;
-    Ok(())
+    Ok(urls)
 }
 
 /// Accept exact portable relative paths without normalizing traversal or separator aliases.

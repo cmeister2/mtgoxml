@@ -39,6 +39,25 @@ pub(super) struct Metadata {
     pub(super) image_names: ResourceSource,
     /// Styles whose explicit clone chain has a missing base or a cycle.
     pub(super) unresolved_style_count: usize,
+    /// Store records with a configured URL whose availability was not checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) unchecked_store_image_count: Option<usize>,
+}
+
+impl Metadata {
+    /// Validate the auxiliary schema and bound its counters by the corresponding row counts.
+    ///
+    /// # Errors
+    /// Returns an error for an unsupported schema or inconsistent counters.
+    pub(super) fn validate(&self) -> Result<()> {
+        if self.schema_version != 1
+            || self.unresolved_style_count > self.card_styles.record_count
+            || self.unchecked_store_image_count.unwrap_or_default() > self.image_names.record_count
+        {
+            return Err("invalid auxiliary export metadata".into());
+        }
+        Ok(())
+    }
 }
 
 /// Exact source bytes and number of records produced from a client resource.
@@ -92,14 +111,14 @@ enum UnresolvedStyle {
     },
 }
 
-/// A store-pipeline object's generated filename and available image URL.
+/// A store-pipeline object's generated filename and image URL.
 #[derive(Serialize)]
 struct ImageNameRow {
     /// Catalog ID of the resolved object.
     id: u64,
     /// Generated filename; an unmatched rule is null and an empty result stays empty.
     image_name: Option<String>,
-    /// Final image URL observed during export, or null when no image is available.
+    /// Final image URL, configured HTTPS link during certificate expiry, or null.
     image_url: Option<String>,
 }
 
@@ -167,9 +186,10 @@ impl Drop for PendingOutputs {
 ///
 /// Returns an error for mismatched source identities, absent resources, failed
 /// resource verification, invalid XML, failed filename generation, or filesystem
-/// and serialization errors. Store image requests fail on unexpected HTTP responses
-/// or transport errors. Missing style ancestors and cycles are retained as
-/// unresolved rows. The caller publishes completion metadata only after success.
+/// and serialization errors. Unexpected HTTP responses and transport errors other
+/// than store CDN certificate expiry stop the export. Missing style ancestors
+/// and cycles remain unresolved rows. The caller publishes completion metadata
+/// only after success.
 pub(super) fn export(
     directory: &Path,
     application: &Application,
@@ -216,6 +236,7 @@ pub(super) fn export(
         card_styles: style_source,
         image_names: image_source,
         unresolved_style_count,
+        unchecked_store_image_count: store_images.unchecked_count(),
     })
 }
 
@@ -486,6 +507,11 @@ mod tests {
         assert_eq!(metadata.schema_version, 1);
         assert_eq!(metadata.card_styles.record_count, styles.len());
         assert_eq!(metadata.image_names.record_count, images.len());
+        assert!(
+            serde_json::to_value(&metadata)?
+                .get("unchecked_store_image_count")
+                .is_none()
+        );
         assert_eq!(
             metadata.unresolved_style_count,
             styles
