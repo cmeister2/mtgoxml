@@ -87,6 +87,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `IS_BASICLAND`, `IS_LEGENDARY`, `HAS_SNOW_TYPE`, `IS_ENCHANT_WORLD` | `supertypes` | Basic, Legendary, Snow, World in that order |
 | Card type flags | `types` | Ordered array of Magic card types |
 | Numbered subtype strings | `subtypes` | Ordered array of display names |
+| `COLOR_INDICATOR` | `color_indicator` | Printed colors in WUBRG order |
 | `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -117,6 +118,11 @@ put the creature family first. For example, Cloak and Dagger (29022) has
 then `0_1`, `0_2` and so on in numeric order. It skips gaps and omits the array
 if no names exist. Empty text, unfamiliar groups and identifiers such as
 `CREATURE_TYPEID0_1` stay in `mtgo`.
+
+The printed `color_indicator` comes only from `COLOR_INDICATOR`. It is independent
+of the object's `colors` and its `color_identity` for deck construction. Transguild
+Courier (24177) has `["W","U","B","R","G"]`. Only `COLOR_COLORLESS` produces
+`[]`. A missing or unrecognized indicator omits the field.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers

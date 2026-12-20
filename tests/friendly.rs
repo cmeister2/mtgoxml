@@ -552,3 +552,50 @@ fn serializes_generic_subtypes_without_fabricating_names() {
             .is_none()
     );
 }
+
+/// Only the indicator property supplies the printed colors, even on colorless cards.
+#[test]
+fn color_indicator_is_independent_of_colors_and_identity() {
+    let land = project(r#"<COLOR_INDICATOR value="COLOR_GREEN"/>"#).unwrap();
+    assert_eq!(land.color_indicator, Some(vec![Color::Green]));
+    assert!(land.colors.is_none());
+    assert!(land.color_identity.is_none());
+    let absent =
+        project(r#"<COLOR value="COLOR_GREEN"/><COLOR_IDENTITY value="COLOR_BLUE"/>"#).unwrap();
+    assert!(absent.color_indicator.is_none());
+    let unknown = project(r#"<COLOR_INDICATOR value="COLOR_GREEN|COLOR_FUTURE"/>"#).unwrap();
+    assert!(unknown.color_indicator.is_none());
+    assert_eq!(
+        unknown.mtgo["COLOR_INDICATOR"],
+        FriendlyValue::Text("COLOR_GREEN|COLOR_FUTURE".into())
+    );
+    let courier = project(r#"<COLOR_INDICATOR value="COLOR_BLUE|COLOR_RED|COLOR_WHITE|COLOR_BLUE|COLOR_GREEN|COLOR_BLACK"/>"#).unwrap();
+    assert_eq!(
+        courier.color_indicator,
+        Some(vec![
+            Color::White,
+            Color::Blue,
+            Color::Black,
+            Color::Red,
+            Color::Green
+        ])
+    );
+    assert!(courier.mtgo.is_empty());
+}
+
+/// An explicit colorless indicator serializes to an empty array, unlike absence.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_colorless_and_absent_indicators_distinctly() {
+    let object = project(r#"<COLOR_INDICATOR value="COLOR_COLORLESS"/>"#).unwrap();
+    assert_eq!(
+        serde_json::to_value(object).unwrap()["color_indicator"],
+        serde_json::json!([])
+    );
+    assert!(
+        serde_json::to_value(project("").unwrap())
+            .unwrap()
+            .get("color_indicator")
+            .is_none()
+    );
+}

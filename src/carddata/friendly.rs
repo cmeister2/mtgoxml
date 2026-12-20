@@ -235,6 +235,9 @@ pub struct FriendlyObject {
     /// Recognized `COLOR_IDENTITY` tokens in WUBRG order.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub color_identity: Option<Vec<Color>>,
+    /// Printed `COLOR_INDICATOR` in WUBRG order. Only explicit colorless gives an empty list.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub color_indicator: Option<Vec<Color>>,
     /// The recognized `RARITY_STATUS`, including token and product categories.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub rarity: Option<Rarity>,
@@ -336,6 +339,7 @@ impl ResolvedObject<'_> {
         let mana_value = take_parsed(&mut mtgo, "CONVERTED_MANA_COST", parse_unsigned);
         let colors = take_parsed(&mut mtgo, "COLOR", parse_colors);
         let color_identity = take_parsed(&mut mtgo, "COLOR_IDENTITY", parse_colors);
+        let color_indicator = take_parsed(&mut mtgo, "COLOR_INDICATOR", parse_colors);
         let rarity = take_parsed(&mut mtgo, "RARITY_STATUS", Rarity::from_source);
         let object_type = take_text(&mut mtgo, "DIGITAL_OBJECT_TYPE_CODE_STRING");
         let power_toughness = take_text(&mut mtgo, "POWERTOUGHNESS_STRING");
@@ -373,6 +377,7 @@ impl ResolvedObject<'_> {
             mana_value,
             colors,
             color_identity,
+            color_indicator,
             rarity,
             foil,
             object_type,
