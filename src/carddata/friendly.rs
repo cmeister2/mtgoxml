@@ -164,6 +164,17 @@ impl<'de> serde::Deserialize<'de> for FriendlyValue {
     }
 }
 
+/// A named component of the MTGO catalog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Component {
+    /// The original `COMPONENT_NAME_STRING`.
+    pub name: String,
+    /// `COMPONENT_VERSION_STRING` as text, including leading zeros.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub version: Option<String>,
+}
+
 /// The catalog's frame style before the client applies rendering overrides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -282,6 +293,9 @@ pub struct FriendlyObject {
     /// `PRINTEDCARDSET_STRING`, the set code printed on the card.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub printed_set: Option<String>,
+    /// The named catalog component for this printing, when available.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub component: Option<Component>,
     /// `ALT_NAME_STRING`, the alternate display name.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub alternate_name: Option<String>,
@@ -359,6 +373,10 @@ impl ResolvedObject<'_> {
         let defense = take_text(&mut mtgo, "DEFENSE_STRING");
         let promo = take_integer_flag(&mut mtgo, "IS_PROMO");
         let printed_set = take_text(&mut mtgo, "PRINTEDCARDSET_STRING");
+        let component = take_text(&mut mtgo, "COMPONENT_NAME_STRING").map(|name| Component {
+            name,
+            version: take_text(&mut mtgo, "COMPONENT_VERSION_STRING"),
+        });
         let alternate_name = take_text(&mut mtgo, "ALT_NAME_STRING");
         let interchangeable_name = take_text(&mut mtgo, "INTERCHANGEABLE_NAME_STRING");
         let untradable = take_integer_flag(&mut mtgo, "UNTRADABLE");
@@ -402,6 +420,7 @@ impl ResolvedObject<'_> {
             defense,
             promo,
             printed_set,
+            component,
             alternate_name,
             interchangeable_name,
             untradable,

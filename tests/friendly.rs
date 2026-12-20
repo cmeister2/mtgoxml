@@ -185,6 +185,60 @@ fn promotes_catalog_and_printed_fields_without_guessing_frame_names() {
     assert!(object.mtgo.is_empty());
 }
 
+/// A version cannot stand alone, and malformed properties stay available in MTGO data.
+#[test]
+fn component_requires_a_text_name() {
+    for name in ["", "<COMPONENT_NAME_STRING/>"] {
+        let object = project(&format!(r#"{name}<COMPONENT_VERSION_STRING value="001"/>"#)).unwrap();
+        assert!(object.component.is_none());
+        assert_eq!(
+            object.mtgo["COMPONENT_VERSION_STRING"],
+            FriendlyValue::Text("001".into())
+        );
+        assert_eq!(
+            object.mtgo.contains_key("COMPONENT_NAME_STRING"),
+            !name.is_empty()
+        );
+    }
+    let object =
+        project(r#"<COMPONENT_NAME_STRING value="Main Set"/><COMPONENT_VERSION_STRING/>"#).unwrap();
+    let component = object.component.unwrap();
+    assert_eq!(component.name, "Main Set");
+    assert!(component.version.is_none());
+    assert_eq!(object.mtgo["COMPONENT_VERSION_STRING"], FriendlyValue::Flag);
+}
+
+/// Pooling Venom keeps its leading zeros. Nethroi has a component name alone.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_component_version_as_optional_text() {
+    let venom = project(
+        r#"<COMPONENT_NAME_STRING value="Main Set"/><COMPONENT_VERSION_STRING value="001"/>"#,
+    )
+    .unwrap();
+    let json = serde_json::to_value(&venom).unwrap();
+    assert_eq!(
+        json["component"],
+        serde_json::json!({"name":"Main Set","version":"001"})
+    );
+    assert!(venom.mtgo.is_empty());
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        venom
+    );
+    let nethroi = project(r#"<COMPONENT_NAME_STRING value="IKO Promo Cards"/>"#).unwrap();
+    assert_eq!(
+        serde_json::to_value(nethroi).unwrap()["component"],
+        serde_json::json!({"name":"IKO Promo Cards"})
+    );
+    assert!(
+        serde_json::to_value(project("").unwrap())
+            .unwrap()
+            .get("component")
+            .is_none()
+    );
+}
+
 /// Invalid aliases preserve the entire source value for later inspection.
 #[test]
 fn keeps_unrecognized_flags_modifiers_and_frame_values() {
