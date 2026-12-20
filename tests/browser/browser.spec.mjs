@@ -67,7 +67,7 @@ const shards = {
       hand_modifier: 1, life_modifier: -2, frame_style: { id: 11, name: "VanguardAvatar" }, mtgo: {},
     })],
     "Nissa, Steward of Elements": [card(64010, "Nissa, Steward of Elements", {
-      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X", WATERMARK: "0" },
+      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X", WATERMARK: "0", TITLE_ICON: "3" },
     })],
     "Life from the Loam": [card(23377, "Life from the Loam", {
       watermark: { id: 14, name: "GuildGolgari" },
@@ -77,10 +77,12 @@ const shards = {
       object_type: "CARD", power_toughness: "5/5", alternate_name: "Biollante, Plant Beast Form",
       component: { name: "IKO Promo Cards" }, promo_label: "",
       security_stamp: { id: 1, name: "OvalFoil" },
+      layout: { text_position: { id: 3, name: "High" } },
       set: "PRM", printed_set: "IKO", promo: true, frame_style: { id: 77, name: "IKOShowcaseToho" }, mtgo: {},
     })],
     "Invasion of Ravnica": [card(109794, "Invasion of Ravnica", {
       component: { name: "Cards Main Set", version: "001" }, promo_label: "Story Spotlight",
+      layout: { form_factor: { id: 1, name: "Transform" }, title_icon: { id: 11, name: "TDFCFront" } },
       object_type: "CARD", defense: "4", frame_style: { id: 137 }, mtgo: {},
     })],
     "Avatar - Congress": [card(32035, "Avatar - Congress", {
@@ -208,6 +210,7 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Loyalty")).toHaveText("X");
   await expect(field("Frame style")).toHaveText("34");
   await expect(field("Watermark")).toHaveText("0");
+  await expect(field("Title icon")).toHaveText("3");
   expect((await rawObject(page)).mtgo.LOYALTY_STRING).toBe("X");
 
   await chooseName(page, "Life from the Loam");
@@ -228,6 +231,7 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Component")).toHaveText("IKO Promo Cards");
   await expect(field("Security stamp")).toHaveText("OvalFoil (1)");
   await expect(field("Border color")).toHaveCount(0);
+  await expect(field("Text position")).toHaveText("High (3)");
   await expect(field("Component version")).toHaveCount(0);
   await expect(field("Promo")).toHaveText("Yes");
   await expect(field("Promo label")).toHaveCount(0);
@@ -239,6 +243,9 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Component")).toHaveText("Cards Main Set");
   await expect(field("Component version")).toHaveText("001");
   await expect(field("Frame style")).toHaveText("137");
+  await expect(field("Form factor")).toHaveText("Transform (1)");
+  await expect(field("Title icon")).toHaveText("TDFCFront (11)");
+  await expect(field("Text position")).toHaveCount(0);
 
   await chooseName(page, "Avatar - Congress");
   await expect(field("Card types")).toHaveText("Vanguard");

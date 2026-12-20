@@ -207,6 +207,52 @@ client_enum! {
     /// The border color on a printing (`CardBorderColor`).
     BorderColor
 }
+client_enum! {
+    /// The form factor on a printing (`FormFactor`).
+    FormFactor
+}
+client_enum! {
+    /// The title icon on a printing (`TitleIcon`).
+    TitleIcon
+}
+client_enum! {
+    /// The text position on a printing (`CardTextPosition`).
+    TextPosition
+}
+
+/// Display settings supplied independently for a single catalog object.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Layout {
+    /// The catalog's `FORM_FACTOR` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub form_factor: Option<FormFactor>,
+    /// The catalog's `TITLE_ICON` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub title_icon: Option<TitleIcon>,
+    /// The catalog's `TEXT_POSITION` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub text_position: Option<TextPosition>,
+}
+
+impl Layout {
+    /// Whether all three layout properties are absent.
+    pub fn is_empty(&self) -> bool {
+        self.form_factor.is_none() && self.title_icon.is_none() && self.text_position.is_none()
+    }
+
+    /// Move recognized layout IDs out of the source map, leaving unfamiliar values intact.
+    fn take_from(fields: &mut BTreeMap<String, FriendlyValue>) -> Self {
+        Self {
+            form_factor: take_parsed(fields, "FORM_FACTOR", parse_signed)
+                .map(|id| FormFactor { id, name: None }),
+            title_icon: take_parsed(fields, "TITLE_ICON", parse_signed)
+                .map(|id| TitleIcon { id, name: None }),
+            text_position: take_parsed(fields, "TEXT_POSITION", parse_signed)
+                .map(|id| TextPosition { id, name: None }),
+        }
+    }
+}
 
 /// A readable, owned view of a resolved card, token, product, or other object.
 ///
@@ -348,6 +394,12 @@ pub struct FriendlyObject {
     /// The catalog's `BORDER_COLOR` ID and optional name.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub border_color: Option<BorderColor>,
+    /// The object's layout settings. An empty layout is omitted from JSON.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Layout::is_empty")
+    )]
+    pub layout: Layout,
     /// Links added by [`ResolvedObject::friendly_with_relationships`].
     /// The original MTGO references remain in [`Self::mtgo`].
     #[cfg_attr(
@@ -472,6 +524,7 @@ impl ResolvedObject<'_> {
             watermark,
             security_stamp,
             border_color,
+            layout: Layout::take_from(&mut mtgo),
             relationships: Relationships::default(),
             mtgo,
         })

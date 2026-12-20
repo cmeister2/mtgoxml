@@ -138,6 +138,11 @@ The `watermark` field follows the same convention for `WATERMARK` and
 [`Watermark::name`]. Zero explicitly means no watermark. A missing property
 leaves the field absent.
 
+The `security_stamp` and `border_color` fields also use IDs and optional names.
+The [`Layout`] object groups `form_factor`, `title_icon`, and `text_position`
+with the same convention. Each field is independent. For example, a title icon
+can appear without a form factor. JSON omits an empty `layout`.
+
 [`CardDatabase::set_metadata`] collects the source `age` and `kind` once per set
 code. It rejects conflicting fragments rather than choosing one silently. A
 friendly object's optional `source_set` identifies a different declaring fragment;
