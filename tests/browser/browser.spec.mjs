@@ -40,11 +40,15 @@ const shards = {
     "202": { other_face: { id: 201, name: "Delver of Secrets", shard: 1 } },
   } },
   "02": { objects: {
+    "Ardenvale Tactician": [card(78096, "Ardenvale Tactician")],
+    "Dizzying Swoop": [card(78098, "Dizzying Swoop", { object_type: "SUBC" })],
     "Fire // Ice": [card(401, "Fire // Ice")],
     Fire: [card(402, "Fire", { mana_cost: "2#wb-#bp-p",
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "SUBC" } })],
     Ice: [card(403, "Ice", { mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "SUBC" } })],
   }, relations: {
+    "78096": { hidden_child: { id: 78098, name: "Dizzying Swoop", shard: 2 } },
+    "78098": { hidden_parent: { id: 78096, name: "Ardenvale Tactician", shard: 2 } },
     "401": { split_faces: [
       { id: 402, name: "Fire", shard: 2 }, { id: 403, name: "Ice", shard: 2 },
     ] },
@@ -117,6 +121,7 @@ const shards = {
 // cover generating those addresses and resolving the original MTGO references.
 const index = [
   ["Mystical Tutor", 0, 1], ["Delver of Secrets", 1, 1], ["Insectile Aberration", 1, 1],
+  ["Ardenvale Tactician", 2, 1], ["Dizzying Swoop", 2, 2],
   ["Fire // Ice", 2, 1], ["Fire", 2, 2], ["Ice", 2, 2],
   ["Éowyn, Shieldmaiden", 3, 1], ["Treasure", 3, 4], ["Testing Bundle", 3, 8],
   ["Literal <img> example", 3, 1], ["Avatar - Éowyn & Co.", 3, 1],
@@ -302,6 +307,15 @@ test("double-faced links select the resolved target and expose its return link",
   await expect(page.locator('#card-fields dt:text-is("Color indicator") + dd')).toHaveText("U");
   expect((await rawObject(page)).id).toBe(202);
   await expect(page.locator("#related-links").getByRole("link", { name: /Delver of Secrets/ })).toBeVisible();
+});
+
+test("hidden subcards link to their source printing", async ({ page }) => {
+  await openCatalog(page);
+  await chooseName(page, "Ardenvale Tactician");
+  await page.getByRole("link", { name: /Hidden subcard: Dizzying Swoop/ }).click();
+  await expect(page.locator("#printing")).toHaveValue("78098");
+  await page.getByRole("link", { name: /Parent of hidden subcard: Ardenvale Tactician/ }).click();
+  await expect(page.locator("#printing")).toHaveValue("78096");
 });
 
 test("split cards expose both components and their parent", async ({ page }) => {

@@ -55,6 +55,44 @@ fn clone_links_preserve_the_source_catalog_reference() {
     assert_eq!(card.mtgo["CLONE_ID"], FriendlyValue::Text("DOC_2".into()));
 }
 
+/// Both foil printings inherit references to the nonfoil card or subcard.
+#[test]
+fn hidden_subcards_follow_texture_numbers_in_each_direction() {
+    let db = database(&[
+        (
+            78096,
+            r#"<CARDTEXTURE_NUMBER value="156192"/><HIDDEN_SUBCARD_CHILD_CTN value="156196"/>"#,
+        ),
+        (
+            78097,
+            r#"<CLONE_ID value="78096"/><IS_FOIL/><CARDTEXTURE_NUMBER value="156195"/>"#,
+        ),
+        (
+            78098,
+            r#"<CARDTEXTURE_NUMBER value="156196"/><HIDDEN_SUBCARD_PARENT_CTN value="156192"/>"#,
+        ),
+        (
+            78099,
+            r#"<CLONE_ID value="78098"/><IS_FOIL/><CARDTEXTURE_NUMBER value="156199"/>"#,
+        ),
+        (156196, ""),
+    ]);
+    let index = RelationshipIndex::from_database(&db).unwrap();
+    for (id, child, parent) in [
+        (78096, Some(78098), None),
+        (78097, Some(78098), None),
+        (78098, None, Some(78096)),
+        (78099, None, Some(78096)),
+    ] {
+        // Check both links so a reverse reference cannot appear on the wrong printing.
+        let object = db.object(id).unwrap();
+        let card = object.friendly_with_relationships(&index).unwrap();
+        assert_eq!(card.relationships.hidden_child, child);
+        assert_eq!(card.relationships.hidden_parent, parent);
+        assert_eq!(card.mtgo, object.friendly().unwrap().mtgo);
+    }
+}
+
 /// Ludevic's faces point to textures, including the nonfoil target of a foil clone.
 #[test]
 fn resolves_reciprocal_faces_by_texture_even_when_catalog_ids_collide() {
@@ -170,6 +208,7 @@ fn partial_catalog_preserves_unresolved_properties_without_guessing() {
         (
             1,
             r#"<OTHER_FACE value="22"/><SPLITCARD0 value="99"/><SPLITCARD0_1 value="2"/>
+            <HIDDEN_SUBCARD_CHILD_CTN value="22"/><HIDDEN_SUBCARD_PARENT_CTN value="404"/>
             <MELDED_SIDE value="404"/><MELD_A_SIDE value="+22"/><MELD_B_SIDE/>"#,
         ),
         (2, r#"<CARDTEXTURE_NUMBER value="22"/>"#),
@@ -187,7 +226,7 @@ fn partial_catalog_preserves_unresolved_properties_without_guessing() {
         }
     );
     assert_eq!(projected.mtgo, source.friendly().unwrap().mtgo);
-    assert_eq!(projected.mtgo.len(), 6);
+    assert_eq!(projected.mtgo.len(), 8);
     assert!(index.resolve(&db.object(2).unwrap()).is_empty());
 }
 
