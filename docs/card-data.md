@@ -107,6 +107,11 @@ Objects without recognized type flags have an empty list. The `supertypes` list
 uses [`Supertype`] values in the order Basic, Legendary, Snow, and World.
 Each list depends only on its own effective flags.
 
+The `subtypes` list contains the nonempty display strings in numeric order within
+each family. Artifact and land subtypes precede creature subtypes, except that
+Kindred objects list creature subtypes first. Planeswalker, spell, battle, and
+generic subtypes follow. Engine identifiers stay in `mtgo`.
+
 Printed statistics (`power_toughness`, `loyalty`, and `defense`) preserve text
 such as `*/1+*` and `X`. The fields `printed_set`, `alternate_name`, and
 `interchangeable_name` keep the printing details separate from `set` and `name`.

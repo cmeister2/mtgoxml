@@ -98,3 +98,46 @@ pub(super) fn take_types(fields: &mut BTreeMap<String, FriendlyValue>) -> Vec<Ca
     )
     .collect()
 }
+
+/// Recognize only the first display slot and its numbered continuations.
+fn subtype_slot(name: &str, kindred: bool) -> Option<(u8, u64)> {
+    let (family, slot) = match name.rsplit_once('_') {
+        Some((family, suffix)) if family.ends_with("TYPE_STRING0") => {
+            if suffix.starts_with('0') {
+                return None;
+            }
+            (family, super::parse_unsigned(suffix)?)
+        }
+        _ => (name, 0),
+    };
+    let order = match family {
+        "CREATURE_TYPE_STRING0" if kindred => 0,
+        "ARTIFACT_TYPE_STRING0" => 1,
+        "LAND_TYPE_STRING0" => 2,
+        "CREATURE_TYPE_STRING0" => 3,
+        "PLANESWALKER_TYPE_STRING0" => 4,
+        "SPELL_TYPE_STRING0" => 5,
+        "BATTLE_TYPE_STRING0" => 6,
+        "SUBTYPE_STRING0" => 7,
+        _ => return None,
+    };
+    Some((order, slot))
+}
+
+/// Move display strings in numeric order without filling gaps from engine IDs.
+pub(super) fn take_subtypes(
+    fields: &mut BTreeMap<String, FriendlyValue>,
+    types: &[CardType],
+) -> Vec<String> {
+    let kindred = types.contains(&CardType::Kindred);
+    let mut slots: Vec<_> = fields
+        .iter()
+        .filter(|(_, value)| matches!(value, FriendlyValue::Text(text) if !text.trim().is_empty()))
+        .filter_map(|(key, _)| Some((subtype_slot(key, kindred)?, key.clone())))
+        .collect();
+    slots.sort_unstable_by_key(|(slot, _)| *slot);
+    slots
+        .into_iter()
+        .filter_map(|(_, name)| super::take_text(fields, &name))
+        .collect()
+}

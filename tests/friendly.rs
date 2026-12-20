@@ -479,3 +479,76 @@ fn serializes_only_enabled_supertypes() {
             .is_none()
     );
 }
+
+/// Prodigal Sorcerer and Mistform Ultimus have different numbers of names and IDs.
+#[test]
+fn subtypes_use_only_display_strings() {
+    let db = database(
+        r#"
+        <DigitalObject DigitalObjectCatalogID="DOC_703">
+          <CREATURE_TYPE_STRING0_2 value="Sorcerer"/><CREATURE_TYPE_STRING0 value="Human"/>
+          <CREATURE_TYPE_STRING0_1 value="Wizard"/>
+        </DigitalObject>
+        <DigitalObject DigitalObjectCatalogID="DOC_18627">
+          <CREATURE_TYPE_STRING0 value="Illusion"/><CREATURE_TYPEID0 value="CREATURETYPE_ILLUSION"/>
+          <CREATURE_TYPEID0_1 value="MA_GROUPMATCH_WILDCARD"/>
+        </DigitalObject>"#,
+    );
+    let sorcerer = db.object(703).unwrap().friendly().unwrap();
+    assert_eq!(sorcerer.subtypes, ["Human", "Wizard", "Sorcerer"]);
+    assert!(sorcerer.mtgo.is_empty());
+    let ultimus = db.object(18627).unwrap().friendly().unwrap();
+    assert_eq!(ultimus.subtypes, ["Illusion"]);
+    assert_eq!(ultimus.mtgo.len(), 2);
+    assert_eq!(
+        ultimus.mtgo["CREATURE_TYPEID0_1"],
+        FriendlyValue::Text("MA_GROUPMATCH_WILDCARD".into())
+    );
+}
+
+/// Sort sparse slots numerically and retain noncanonical keys and malformed values.
+#[test]
+fn subtype_families_and_numeric_slots_have_stable_order() {
+    let object = project(
+        r#"<CREATURE_TYPE_STRING0_10 value="Wizard"/>
+        <CREATURE_TYPE_STRING0_2 value="Human"/><CREATURE_TYPE_STRING0_1 value=""/>
+        <LAND_TYPE_STRING0 value="Forest"/><ARTIFACT_TYPE_STRING0 value="Food"/>
+        <SUBTYPE_STRING0 value="Ravnica"/><SPELL_TYPE_STRING0 value="Arcane"/>
+        <BATTLE_TYPE_STRING0 value="Siege"/><PLANESWALKER_TYPE_STRING0 value="Nissa"/>
+        <FUTURE_TYPE_STRING0 value="Future"/><SUBTYPE_STRING0_01 value="unknown"/>
+        <LAND_TYPE_STRING0_1/><CREATURE_TYPE_STRING0_3><ITEM/></CREATURE_TYPE_STRING0_3>"#,
+    )
+    .unwrap();
+    assert_eq!(
+        object.subtypes,
+        [
+            "Food", "Forest", "Human", "Wizard", "Nissa", "Arcane", "Siege", "Ravnica"
+        ]
+    );
+    assert_eq!(object.mtgo.len(), 5);
+    assert!(object.mtgo.contains_key("FUTURE_TYPE_STRING0"));
+    let cloak = project(
+        r#"<IS_KINDRED/><ARTIFACT_TYPE_STRING0 value="Equipment"/>
+        <CREATURE_TYPE_STRING0 value="Rogue"/>"#,
+    )
+    .unwrap();
+    assert_eq!(cloak.subtypes, ["Rogue", "Equipment"]);
+}
+
+/// A generic display string needs no corresponding type flag or engine ID.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_generic_subtypes_without_fabricating_names() {
+    let plane = project(r#"<SUBTYPE_STRING0 value="Ravnica"/>"#).unwrap();
+    assert_eq!(
+        serde_json::to_value(plane).unwrap()["subtypes"],
+        serde_json::json!(["Ravnica"])
+    );
+    let unknown = project(r#"<CREATURE_TYPEID0 value="MA_GROUPMATCH_WILDCARD"/>"#).unwrap();
+    assert!(
+        serde_json::to_value(unknown)
+            .unwrap()
+            .get("subtypes")
+            .is_none()
+    );
+}

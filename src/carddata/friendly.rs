@@ -255,6 +255,12 @@ pub struct FriendlyObject {
         serde(default, skip_serializing_if = "Vec::is_empty")
     )]
     pub types: Vec<CardType>,
+    /// Ordered display subtypes, excluding engine identifiers and empty slots.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub subtypes: Vec<String>,
     /// `POWERTOUGHNESS_STRING`, including expressions such as `*/1+*`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub power_toughness: Option<String>,
@@ -342,6 +348,7 @@ impl ResolvedObject<'_> {
         let untradable = take_integer_flag(&mut mtgo, "UNTRADABLE");
         let supertypes = types::take_supertypes(&mut mtgo);
         let types = types::take_types(&mut mtgo);
+        let subtypes = types::take_subtypes(&mut mtgo, &types);
         let hand_modifier = take_parsed(&mut mtgo, "STARTING_HAND_SIZE_CHANGE", parse_signed);
         let life_modifier = take_parsed(&mut mtgo, "STARTING_LIFE_TOTAL_CHANGE", parse_signed);
         let frame_style = take_parsed(&mut mtgo, "FRAMESTYLE", parse_signed)
@@ -371,6 +378,7 @@ impl ResolvedObject<'_> {
             object_type,
             supertypes,
             types,
+            subtypes,
             power_toughness,
             loyalty,
             defense,
