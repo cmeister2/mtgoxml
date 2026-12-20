@@ -184,7 +184,8 @@ fn show_faces(database: &CardDatabase) -> Result<(), Error> {
 }
 ```
 
-All targets in [`Relationships`] are catalog IDs. A partial database must
+All targets in [`Relationships`] are catalog IDs. The `clone_of` field points
+to the immediate base named by `CLONE_ID`. A partial database must
 include the clone bases and lookup tables for the objects it loads. It can omit
 link targets. The index skips missing targets, malformed references, and
 ambiguous textures. The original references stay in `mtgo`. Rebuild the index

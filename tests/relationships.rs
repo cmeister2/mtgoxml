@@ -33,6 +33,28 @@ fn database(objects: &[(u64, &str)]) -> CardDatabase {
     database
 }
 
+/// Clone links point to the immediate base, even through a chain of overrides.
+#[test]
+fn clone_links_preserve_the_source_catalog_reference() {
+    let db = database(&[
+        (1, ""),
+        (2, r#"<CLONE_ID value="1"/>"#),
+        (
+            3,
+            r#"<CLONE_ID value="DOC_2"/><CARDTEXTURE_NUMBER value="2"/>"#,
+        ),
+    ]);
+    let index = RelationshipIndex::from_database(&db).unwrap();
+    assert!(index.resolve(&db.object(1).unwrap()).is_empty());
+    let card = db
+        .object(3)
+        .unwrap()
+        .friendly_with_relationships(&index)
+        .unwrap();
+    assert_eq!(card.relationships.clone_of, Some(2));
+    assert_eq!(card.mtgo["CLONE_ID"], FriendlyValue::Text("DOC_2".into()));
+}
+
 /// Ludevic's faces point to textures, including the nonfoil target of a foil clone.
 #[test]
 fn resolves_reciprocal_faces_by_texture_even_when_catalog_ids_collide() {
@@ -131,7 +153,13 @@ fn meld_roles_follow_the_source_on_all_three_members_and_foils() {
         ..Relationships::default()
     };
     for object in db.objects() {
-        assert_eq!(index.resolve(&object.unwrap()), expected);
+        let object = object.unwrap();
+        let mut links = index.resolve(&object);
+        assert_eq!(
+            links.clone_of.take(),
+            (object.id() == 61097).then_some(61096)
+        );
+        assert_eq!(links, expected);
     }
 }
 

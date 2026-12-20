@@ -397,7 +397,13 @@ function renderArtwork(record) {
 /** Link validated relations using their resolved exact names and catalog IDs. */
 function renderRelations(record) {
   const relations = currentGroup.relations[String(record.id)] || {};
+  // Same-name clone bases already have a record here, including in schema 3.
+  const base = record.relationships?.clone_of ?? record.mtgo?.CLONE_ID;
+  const baseId = typeof base === "string" && /^(?:DOC_)?\+?\d+$/.test(base) ? Number(base.replace(/^DOC_/, "")) : base;
+  const cloneOf = relations.clone_of ?? (Number.isSafeInteger(baseId)
+    ? currentGroup.records.find((item) => item.id === baseId) : undefined);
   const entries = [
+    ["Clone of", cloneOf],
     ["Other face", relations.other_face], ["Parent card", relations.parent],
     ["Other half", relations.other_half],
     ...(relations.split_faces || []).map((target) => ["Half", target]),

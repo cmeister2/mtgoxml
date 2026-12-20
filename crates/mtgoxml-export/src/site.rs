@@ -419,11 +419,18 @@ fn partition(records: BTreeMap<u64, Value>) -> Result<(Vec<IndexEntry>, Vec<Shar
     let mut relations = BTreeMap::new();
     for (&id, record) in &records {
         // Earlier snapshots only have source properties. Check newer exports against them.
-        let resolved = targets.resolve_strict(id, |field| reference(record, id, field))?;
+        let mut resolved = targets.resolve_strict(id, |field| reference(record, id, field))?;
         if let Some(exported) = record.get("relationships")
             && Relationships::deserialize(exported)? != resolved
         {
             return Err(format!("object {id} has inconsistent relationships").into());
+        }
+        // Same-name clone bases are already in the browser's printing group.
+        // Only add a separate link when the clone overrides the name.
+        if let Some(base) = resolved.clone_of
+            && records[&base]["name"] == record["name"]
+        {
+            resolved.clone_of = None;
         }
         if !resolved.is_empty() {
             relations.insert(id, resolved.try_map(|target| link(&records, target))?);
@@ -458,6 +465,14 @@ fn reference(record: &Value, id: u64, field: &str) -> Result<Option<u64>> {
     };
     let text = value
         .as_str()
+        .map(|text| {
+            if field == "CLONE_ID" {
+                let id = text.strip_prefix("DOC_").unwrap_or(text);
+                id.strip_prefix('+').unwrap_or(id)
+            } else {
+                text
+            }
+        })
         .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
         .ok_or_else(|| format!("object {id} has invalid {field} reference"))?;
     Ok(Some(text.parse().map_err(|_| {
@@ -1490,7 +1505,10 @@ mod tests {
         let mut half = record(4, "Fire", "SUBC", 40);
         half["mtgo"]["SPLITCARD_PARENTCARD"] = json!("3");
         half["mtgo"]["SPLITCARD_OTHERCARD"] = json!("5");
+        let mut renamed = record(6, "Renamed", "CARD", 70);
+        renamed["mtgo"]["CLONE_ID"] = json!("DOC_1");
         let records = [
+            renamed,
             front,
             back,
             parent,
@@ -1502,6 +1520,8 @@ mod tests {
         let output = directory.path.join("site");
         build(&input, &output).unwrap();
         let manifest = json_file(&output.join("data/current.json"));
+        let renamed = output_shard(&output, &manifest, "Renamed");
+        assert_eq!(renamed["relations"]["6"]["clone_of"]["id"], 1);
         let front = output_shard(&output, &manifest, "Front");
         assert_eq!(front["relations"]["1"]["other_face"]["id"], 2);
         assert_eq!(front["relations"]["1"]["other_face"]["name"], "Back");
@@ -1537,7 +1557,8 @@ mod tests {
             if id == 61097 {
                 card["foil"] = json!(true);
                 card["mtgo"]["CLONE_ID"] = json!("61096");
-                card["relationships"] = json!({"meld_result":61096,"meld_a":61100,"meld_b":61098});
+                card["relationships"] =
+                    json!({"clone_of":61096,"meld_result":61096,"meld_a":61100,"meld_b":61098});
             }
             card
         });
@@ -1550,6 +1571,7 @@ mod tests {
             let name = card["name"].as_str().unwrap();
             let shard = output_shard(&output, &manifest, name);
             let links = &shard["relations"][card["id"].to_string()];
+            assert!(links.get("clone_of").is_none());
             assert_eq!(links["meld_result"]["id"], 61096);
             assert_eq!(links["meld_a"]["id"], 61100);
             assert_eq!(links["meld_b"]["id"], 61098);
