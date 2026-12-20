@@ -541,6 +541,72 @@ fn prototype_json_round_trips() {
     );
 }
 
+/// Flipped characteristics use the group's own types and retain engine properties.
+#[test]
+fn flipped_types_and_text_are_independent() {
+    let object = project(
+        r#"<CARDNAME_STRING value="Bushi Tenderfoot"/>
+        <FLIP_CARD value="1"/><IS_CREATURE/><POWERTOUGHNESS_STRING value="1/1"/>
+        <FLIPPED_ATTRIBUTES_LIST>
+          <CARDNAME_STRING value="Kenzo the Hardhearted"/><IS_LEGENDARY value="1"/>
+          <IS_ARTIFACT value="0"/><IS_CREATURE value="1"/>
+          <CREATURE_TYPE_STRING0_1 value="Samurai"/><CREATURE_TYPE_STRING0 value="Human"/>
+          <REAL_ORACLETEXT_STRING value="Double strike"/><POWER value="3"/>
+          <TOUGHNESS value="4"/><DOUBLE_STRIKE value="1"/>
+        </FLIPPED_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    assert_eq!(object.name.as_deref(), Some("Bushi Tenderfoot"));
+    assert_eq!(object.types, [CardType::Creature]);
+    assert!(object.mtgo.is_empty());
+    let face = object.flipped.unwrap();
+    assert_eq!(face.name.as_deref(), Some("Kenzo the Hardhearted"));
+    assert_eq!(face.supertypes, [Supertype::Legendary]);
+    assert_eq!(face.types, [CardType::Creature]);
+    assert_eq!(face.subtypes, ["Human", "Samurai"]);
+    assert_eq!(face.rules_text.as_deref(), Some("Double strike"));
+    assert!(face.power_toughness.is_none());
+    assert_eq!(face.mtgo["POWER"], FriendlyValue::Text("3".into()));
+    assert_eq!(face.mtgo["TOUGHNESS"], FriendlyValue::Text("4".into()));
+    assert_eq!(face.mtgo["DOUBLE_STRIKE"], FriendlyValue::Text("1".into()));
+}
+
+/// The flag and group must both describe a named flipped face.
+#[test]
+fn invalid_flip_metadata_is_preserved() {
+    for fields in [
+        r#"<FLIP_CARD/><FLIPPED_ATTRIBUTES_LIST><CARDNAME_STRING/></FLIPPED_ATTRIBUTES_LIST>"#,
+        r#"<FLIP_CARD value="0"/><FLIPPED_ATTRIBUTES_LIST><CARDNAME_STRING value="X"/></FLIPPED_ATTRIBUTES_LIST>"#,
+    ] {
+        let object = project(fields).unwrap();
+        assert!(object.flipped.is_none());
+        assert_eq!(object.mtgo.len(), 2);
+    }
+}
+
+/// Empty type lists and absent printed statistics stay absent from JSON.
+#[cfg(feature = "serde")]
+#[test]
+fn flipped_json_round_trips() {
+    let object = project(
+        r#"<FLIP_CARD/><FLIPPED_ATTRIBUTES_LIST>
+        <CARDNAME_STRING value="Essence"/><IS_ENCHANTMENT/><IS_CREATURE value="0"/>
+        </FLIPPED_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    let json = serde_json::to_value(&object).unwrap();
+    assert_eq!(
+        json["flipped"],
+        serde_json::json!({
+            "name":"Essence", "types":["Enchantment"], "mtgo":{}
+        })
+    );
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        object
+    );
+}
+
 /// The owned view retains clone overrides and every unpromoted nested value form.
 #[test]
 fn clone_inheritance_and_nested_source_fields_are_preserved() {

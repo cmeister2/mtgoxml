@@ -81,6 +81,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `LEVEL_UP`, `LEVEL_UP_COST_STRING`, `LEVEL1_*` through `LEVEL3_*` | `level_up` | Cost and three stages in catalog order |
 | `IS_ROOM`, `LEFT_HALF_ATTRIBUTES_LIST`, `RIGHT_HALF_ATTRIBUTES_LIST` | `room` | Left and right doors |
 | `PROTOTYPE`, `PROTOTYPE_ATTRIBUTES_LIST` | `prototype` | Alternate cost and characteristics |
+| `FLIP_CARD`, `FLIPPED_ATTRIBUTES_LIST` | `flipped` | Characteristics after the card flips |
 | `IS_PROMO` | `promo` | Optional boolean |
 | `PROMO_LABEL_STRING` | `promo_label` | Original label text, including an explicit empty string |
 | `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
@@ -160,6 +161,14 @@ cost in `PROTOTYPE_ATTRIBUTES_LIST`. Woodcaller Automaton (104554) has
 `"mana_cost":"2GG"`, `"mana_value":4`, `"colors":["G"]` and
 `"power_toughness":"3/3"` in `prototype`. The engine values `POWER` and
 `TOUGHNESS` stay in `prototype.mtgo`.
+
+The `flipped` object requires an enabled `FLIP_CARD` flag and a text name
+in `FLIPPED_ATTRIBUTES_LIST`. For example, Bushi Tenderfoot (21205) has
+`"name":"Kenzo the Hardhearted"`, `"supertypes":["Legendary"]`,
+`"types":["Creature"]` and `"subtypes":["Human","Samurai"]` in `flipped`.
+The group has its own `rules_text`. The exporter leaves `POWER` and
+`TOUGHNESS` in `flipped.mtgo` and omits `power_toughness` when the group
+lacks a printed value.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers

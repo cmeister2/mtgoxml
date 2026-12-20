@@ -338,6 +338,13 @@ function appendFace(label, face) {
     renderManaCost(mana, cost);
     description.append(" ", mana);
   }
+  const types = [...(face.supertypes ?? []), ...(face.types ?? [])];
+  if (types.length) {
+    const typeLine = document.createElement("div");
+    typeLine.textContent = types.join(" ");
+    if (face.subtypes?.length) typeLine.append(" — ", face.subtypes.join(" "));
+    description.append(typeLine);
+  }
   const stats = face.power_toughness ?? face.POWERTOUGHNESS_STRING;
   if (typeof stats === "string" && stats) description.append(" ", stats);
   if (typeof rules === "string" && rules) {
@@ -415,6 +422,9 @@ function renderCard(record) {
   }
   if (record.prototype || flagValue(mtgo.PROTOTYPE)) {
     appendFace("Prototype", record.prototype ?? mtgo.PROTOTYPE_ATTRIBUTES_LIST);
+  }
+  if (record.flipped || flagValue(mtgo.FLIP_CARD)) {
+    appendFace("Flipped", record.flipped ?? mtgo.FLIPPED_ATTRIBUTES_LIST);
   }
   elements["card-name"].textContent = record.name;
   renderText(elements["rules-text"], record.rules_text || "No rules text.");

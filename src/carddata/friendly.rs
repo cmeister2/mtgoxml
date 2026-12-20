@@ -461,6 +461,9 @@ pub struct FriendlyObject {
     /// Alternate cost and characteristics for the prototype ability.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub prototype: Option<Box<FaceAttributes>>,
+    /// Characteristics of the named face on a flipped card.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub flipped: Option<Box<FaceAttributes>>,
     /// `IS_PROMO`, true for a presence flag or a positive integer.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub promo: Option<bool>,
@@ -606,6 +609,7 @@ impl ResolvedObject<'_> {
             level_up: LevelUp::take_from(&mut mtgo).map(Box::new),
             room: Room::take_from(&mut mtgo).map(Box::new),
             prototype: FaceAttributes::take_prototype(&mut mtgo).map(Box::new),
+            flipped: FaceAttributes::take_flipped(&mut mtgo).map(Box::new),
             promo,
             promo_label,
             printed_set,
