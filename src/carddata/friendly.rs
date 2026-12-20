@@ -177,13 +177,13 @@ pub struct Component {
 
 /// Define distinct Rust types for IDs that belong to different client enums.
 macro_rules! client_enum {
-    ($(#[$doc:meta])* $name:ident) => {
+    ($(#[$doc:meta])* $name:ident: $id:ty) => {
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq)]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         pub struct $name {
-            /// Original catalog ID, even when the client has no name for it.
-            pub id: i32,
+            /// Original enum ID, even when the client has no name for it.
+            pub id: $id,
             /// The enum name from the matching client version, when available.
             #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
             pub name: Option<String>,
@@ -193,31 +193,86 @@ macro_rules! client_enum {
 
 client_enum! {
     /// The catalog's frame style before the client applies rendering overrides.
-    FrameStyle
+    FrameStyle: i32
 }
 client_enum! {
     /// The watermark on a printing, including an explicit ID of zero for no watermark.
-    Watermark
+    Watermark: i32
 }
 client_enum! {
     /// The security stamp on a printing (`CardSecurityStamp`).
-    SecurityStamp
+    SecurityStamp: i32
 }
 client_enum! {
     /// The border color on a printing (`CardBorderColor`).
-    BorderColor
+    BorderColor: i32
 }
 client_enum! {
     /// The form factor on a printing (`FormFactor`).
-    FormFactor
+    FormFactor: i32
 }
 client_enum! {
     /// The title icon on a printing (`TitleIcon`).
-    TitleIcon
+    TitleIcon: i32
 }
 client_enum! {
     /// The text position on a printing (`CardTextPosition`).
-    TextPosition
+    TextPosition: i32
+}
+client_enum! {
+    /// The visual effect assigned to a card or avatar, independent of foil status.
+    PremiumEffect: u32
+}
+
+/// Visual treatments for a card or avatar, independent of [`FriendlyObject::foil`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Appearance {
+    /// `FRAMESTYLE`, with a name only when a caller supplies it.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub frame_style: Option<FrameStyle>,
+    /// `WATERMARK`, with a name only when a caller supplies it.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub watermark: Option<Watermark>,
+    /// The catalog's `SECURITY_STAMP` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub security_stamp: Option<SecurityStamp>,
+    /// The catalog's `BORDER_COLOR` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub border_color: Option<BorderColor>,
+    /// The `PREMIUM_EFFECT` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub premium_effect: Option<PremiumEffect>,
+}
+
+impl Appearance {
+    /// Whether the catalog supplied no recognized visual treatments.
+    pub fn is_empty(&self) -> bool {
+        self.frame_style.is_none()
+            && self.watermark.is_none()
+            && self.security_stamp.is_none()
+            && self.border_color.is_none()
+            && self.premium_effect.is_none()
+    }
+
+    /// Preserve unrecognized values in the source map.
+    fn take_from(fields: &mut BTreeMap<String, FriendlyValue>) -> Self {
+        Self {
+            frame_style: take_parsed(fields, "FRAMESTYLE", parse_signed)
+                .map(|id| FrameStyle { id, name: None }),
+            watermark: take_parsed(fields, "WATERMARK", parse_signed)
+                .map(|id| Watermark { id, name: None }),
+            security_stamp: take_parsed(fields, "SECURITY_STAMP", parse_signed)
+                .map(|id| SecurityStamp { id, name: None }),
+            border_color: take_parsed(fields, "BORDER_COLOR", parse_signed)
+                .map(|id| BorderColor { id, name: None }),
+            // Match the avatar reader's unsigned ID range and accepted text syntax.
+            premium_effect: take_parsed(fields, "PREMIUM_EFFECT", |value| {
+                value.parse::<u32>().ok()
+            })
+            .map(|id| PremiumEffect { id, name: None }),
+        }
+    }
 }
 
 /// Display settings supplied independently for a single catalog object.
@@ -382,18 +437,12 @@ pub struct FriendlyObject {
     /// `STARTING_LIFE_TOTAL_CHANGE`, including a change of zero.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub life_modifier: Option<i32>,
-    /// `FRAMESTYLE`, with a name only when a caller supplies it.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub frame_style: Option<FrameStyle>,
-    /// `WATERMARK`, with a name only when a caller supplies it.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub watermark: Option<Watermark>,
-    /// The catalog's `SECURITY_STAMP` ID and optional name.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub security_stamp: Option<SecurityStamp>,
-    /// The catalog's `BORDER_COLOR` ID and optional name.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub border_color: Option<BorderColor>,
+    /// Visual treatments. The `foil` field records foil status separately.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Appearance::is_empty")
+    )]
+    pub appearance: Appearance,
     /// The object's layout settings. An empty layout is omitted from JSON.
     #[cfg_attr(
         feature = "serde",
@@ -472,14 +521,6 @@ impl ResolvedObject<'_> {
         let subtypes = types::take_subtypes(&mut mtgo, &types);
         let hand_modifier = take_parsed(&mut mtgo, "STARTING_HAND_SIZE_CHANGE", parse_signed);
         let life_modifier = take_parsed(&mut mtgo, "STARTING_LIFE_TOTAL_CHANGE", parse_signed);
-        let frame_style = take_parsed(&mut mtgo, "FRAMESTYLE", parse_signed)
-            .map(|id| FrameStyle { id, name: None });
-        let watermark = take_parsed(&mut mtgo, "WATERMARK", parse_signed)
-            .map(|id| Watermark { id, name: None });
-        let security_stamp = take_parsed(&mut mtgo, "SECURITY_STAMP", parse_signed)
-            .map(|id| SecurityStamp { id, name: None });
-        let border_color = take_parsed(&mut mtgo, "BORDER_COLOR", parse_signed)
-            .map(|id| BorderColor { id, name: None });
         let set = self.set_code().to_owned();
         let source_set = (self.set().id != set).then(|| self.set().id.clone());
         take_text(&mut mtgo, "CARDSETNAME_STRING");
@@ -520,10 +561,7 @@ impl ResolvedObject<'_> {
             untradable,
             hand_modifier,
             life_modifier,
-            frame_style,
-            watermark,
-            security_stamp,
-            border_color,
+            appearance: Appearance::take_from(&mut mtgo),
             layout: Layout::take_from(&mut mtgo),
             relationships: Relationships::default(),
             mtgo,

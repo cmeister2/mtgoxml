@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use cildec::tables::TypeDefRow;
 use cildec::{FieldSig, Metadata, PeImage, Rid, TableId, Token, Type};
+use mtgoxml::carddata::FriendlyObject;
 
 use crate::Result;
 
@@ -24,6 +25,8 @@ pub(super) struct ClientEnums {
     pub(super) title_icons: BTreeMap<i32, String>,
     /// `CardTextPosition` IDs and names.
     pub(super) text_positions: BTreeMap<i32, String>,
+    /// `PremiumEffect` IDs and names.
+    pub(super) premium_effects: BTreeMap<i32, String>,
 }
 
 impl ClientEnums {
@@ -36,6 +39,38 @@ impl ClientEnums {
         Self::from_metadata(&image.metadata()?)
     }
 
+    /// Name the object's appearance and layout IDs when this client defines them.
+    pub(super) fn resolve_names(&self, object: &mut FriendlyObject) {
+        if let Some(frame) = &mut object.appearance.frame_style {
+            frame.name = self.frame_styles.get(&frame.id).cloned();
+        }
+        if let Some(watermark) = &mut object.appearance.watermark {
+            watermark.name = self.watermarks.get(&watermark.id).cloned();
+        }
+        if let Some(stamp) = &mut object.appearance.security_stamp {
+            stamp.name = self.security_stamps.get(&stamp.id).cloned();
+        }
+        if let Some(border) = &mut object.appearance.border_color {
+            border.name = self.border_colors.get(&border.id).cloned();
+        }
+        if let Some(effect) = &mut object.appearance.premium_effect {
+            // Avatar effect IDs are unsigned, but the client enum uses Int32 constants.
+            effect.name = i32::try_from(effect.id)
+                .ok()
+                .and_then(|id| self.premium_effects.get(&id))
+                .cloned();
+        }
+        if let Some(value) = &mut object.layout.form_factor {
+            value.name = self.form_factors.get(&value.id).cloned();
+        }
+        if let Some(value) = &mut object.layout.title_icon {
+            value.name = self.title_icons.get(&value.id).cloned();
+        }
+        if let Some(value) = &mut object.layout.text_position {
+            value.name = self.text_positions.get(&value.id).cloned();
+        }
+    }
+
     /// Use the same assembly and version for every enum in the catalog.
     fn from_metadata(metadata: &Metadata<'_>) -> Result<Self> {
         Ok(Self {
@@ -46,6 +81,7 @@ impl ClientEnums {
             form_factors: enum_names(metadata, "FormFactor")?,
             title_icons: enum_names(metadata, "TitleIcon")?,
             text_positions: enum_names(metadata, "CardTextPosition")?,
+            premium_effects: enum_names(metadata, "PremiumEffect")?,
         })
     }
 }
@@ -130,6 +166,7 @@ mod tests {
             ("FormFactor", "Transform"),
             ("TitleIcon", "TDFCFront"),
             ("CardTextPosition", "High"),
+            ("PremiumEffect", "InvisibleInk"),
         ];
         let count = extra.len() as u32;
         // Field signatures describe Int32 and the first enum type.
@@ -207,6 +244,7 @@ mod tests {
             let bytes = fixture(id);
             let names = ClientEnums::from_metadata(&Metadata::parse(&bytes)?)?;
             assert_eq!(names.watermarks[&11], "GuildSelesnya");
+            assert_eq!(names.premium_effects[&11], "InvisibleInk");
             assert_eq!(names.security_stamps[&11], "TestStamp");
             assert_eq!(names.border_colors[&11], "TestBorder");
             assert_eq!(names.form_factors[&11], "Transform");

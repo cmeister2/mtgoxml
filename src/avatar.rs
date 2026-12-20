@@ -50,8 +50,8 @@ impl Avatar {
 
     /// Read the same avatar fields from an owned friendly projection.
     ///
-    /// The reader recognizes [`CardType::Vanguard`] and the schema 3 `IS_VANGUARD`
-    /// flag. It reports malformed values in `mtgo`.
+    /// The reader uses [`CardType::Vanguard`] and `appearance.premium_effect`
+    /// when available, with a fallback to the schema 3 fields in `mtgo`.
     ///
     /// # Errors
     /// Returns the same invalid-value errors as [`Self::from_object`].
@@ -80,13 +80,13 @@ impl Avatar {
             .art_id
             .map(Field::Number)
             .or_else(|| object.mtgo.get("ARTID").map(Field::from_friendly));
-        Self::from_fields(
-            object.id,
-            flag,
-            art_id,
-            object.mtgo.get("PREMIUM_EFFECT").map(Field::from_friendly),
-            animated_only,
-        )
+        let effect = object
+            .appearance
+            .premium_effect
+            .as_ref()
+            .map(|effect| Field::Number(effect.id.into()))
+            .or_else(|| object.mtgo.get("PREMIUM_EFFECT").map(Field::from_friendly));
+        Self::from_fields(object.id, flag, art_id, effect, animated_only)
     }
 
     /// Interpret source and friendly fields with identical client semantics.

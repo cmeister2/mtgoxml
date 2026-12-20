@@ -129,19 +129,22 @@ or a signed integer. A presence flag or a positive integer means true.
 An absent flag stays absent. The signed `hand_modifier` and `life_modifier`
 fields distinguish an explicit zero from a missing value.
 
-The `frame_style` field contains the catalog's original `FRAMESTYLE` ID before
-the client applies rendering overrides. The ID can refer to different styles
-in different client versions. The library leaves [`FrameStyle::name`] empty.
-The exporter adds the name when the matching client defines it.
+[`Appearance`] groups `frame_style`, `watermark`, `security_stamp`, `border_color`,
+and `premium_effect`. [`Layout`] groups `form_factor`, `title_icon`, and
+`text_position`. Each field is independent. For example, a title icon can
+appear without a form factor. JSON omits each group when it is empty.
 
-The `watermark` field follows the same convention for `WATERMARK` and
-[`Watermark::name`]. Zero explicitly means no watermark. A missing property
-leaves the field absent.
+Each field holds a client enum ID and an optional name. The library supplies
+the ID. The exporter adds the name when the matching client defines it.
+The same ID can mean different things in different client versions.
 
-The `security_stamp` and `border_color` fields also use IDs and optional names.
-The [`Layout`] object groups `form_factor`, `title_icon`, and `text_position`
-with the same convention. Each field is independent. For example, a title icon
-can appear without a form factor. JSON omits an empty `layout`.
+`appearance.frame_style` records the original `FRAMESTYLE` ID before the client
+applies rendering overrides. An explicit `appearance.watermark` ID of zero
+means no watermark. A missing property leaves the field absent.
+
+[`PremiumEffect`] holds the unsigned `PREMIUM_EFFECT` ID used by cards and
+avatars. Zero means no effect. The other appearance and layout IDs are signed.
+Use `foil` to determine whether a printing is foil.
 
 [`CardDatabase::set_metadata`] collects the source `age` and `kind` once per set
 code. It rejects conflicting fragments rather than choosing one silently. A

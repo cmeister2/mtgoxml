@@ -52,8 +52,8 @@ end with LF. Newlines inside strings are escaped, so each record stays on one
 physical line:
 
 ```jsonl
-{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"frame_style":{"id":3,"name":"Modern"},"mtgo":{}}
-{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"frame_style":{"id":3,"name":"Modern"},"mtgo":{"CLONE_ID":"33914"}}
+{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
+{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{"CLONE_ID":"33914"}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -91,10 +91,11 @@ are resolved before the library's friendly projection assigns these aliases:
 | Card type flags | `types` | Ordered array of Magic card types |
 | Numbered subtype strings | `subtypes` | Ordered array of display names |
 | `COLOR_INDICATOR` | `color_indicator` | Printed colors in WUBRG order |
-| `FRAMESTYLE` | `frame_style` | `CardFrameStyle` ID and optional name |
-| `WATERMARK` | `watermark` | `CardWatermark` ID and optional name |
-| `SECURITY_STAMP` | `security_stamp` | `CardSecurityStamp` ID and optional name |
-| `BORDER_COLOR` | `border_color` | `CardBorderColor` ID and optional name |
+| `FRAMESTYLE` | `appearance.frame_style` | `CardFrameStyle` ID and optional name |
+| `WATERMARK` | `appearance.watermark` | `CardWatermark` ID and optional name |
+| `SECURITY_STAMP` | `appearance.security_stamp` | `CardSecurityStamp` ID and optional name |
+| `BORDER_COLOR` | `appearance.border_color` | `CardBorderColor` ID and optional name |
+| `PREMIUM_EFFECT` | `appearance.premium_effect` | Unsigned `PremiumEffect` ID and optional name |
 | `FORM_FACTOR` | `layout.form_factor` | `FormFactor` ID and optional name |
 | `TITLE_ICON` | `layout.title_icon` | `TitleIcon` ID and optional name |
 | `TEXT_POSITION` | `layout.text_position` | `CardTextPosition` ID and optional name |
@@ -147,19 +148,35 @@ The exporter preserves leading zeros and omits `version` when absent.
 If the name is missing or is not text, both source fields stay in `mtgo`
 when present.
 
-Each client enum value has an integer `id` and an optional string `name`.
+The exporter omits `appearance` or `layout` when that group has no valid IDs.
+Each field in these groups has an integer `id` and an optional string `name`.
 The exporter reads the names from the manifest-verified
-`Mtgo.Shared.Parser.Attributes.dll` for this client version. For example,
-`"frame_style":{"id":11,"name":"VanguardAvatar"}` describes the catalog value
-before the client applies rendering overrides. Life from the Loam (23377) has
-`"watermark":{"id":14,"name":"GuildGolgari"}`. An explicit watermark of
+`Mtgo.Shared.Parser.Attributes.dll` for this client version.
+
+`appearance.frame_style` describes the catalog value before the client applies
+rendering overrides. Life from the Loam (23377) has `appearance.watermark`
+set to `{"id":14,"name":"GuildGolgari"}`. An explicit watermark of
 `{"id":0,"name":"None"}` differs from an absent field.
 
-Karn, the Great Creator (133898) has `"security_stamp":{"id":1,"name":"OvalFoil"}`
-and `"border_color":{"id":2,"name":"White"}`. The stamp describes the printed
-mark. The `foil` flag describes the object itself.
+Karn, the Great Creator (133898) has all five appearance fields.
 
-The exporter omits `layout` if none of its fields have a valid ID.
+```json
+{
+  "appearance": {
+    "frame_style": {"id": 34, "name": "PostM15Planeswalker3"},
+    "watermark": {"id": 0, "name": "None"},
+    "security_stamp": {"id": 1, "name": "OvalFoil"},
+    "border_color": {"id": 2, "name": "White"},
+    "premium_effect": {"id": 1, "name": "TraditionalFoil"}
+  }
+}
+```
+
+The stamp describes the printed mark. `appearance.premium_effect` describes
+the visual effect assigned to a card or avatar. Zero means no effect.
+Use `foil` to determine foil status. Both Mystical Tutor printings above
+have the `TraditionalFoil` effect, but only 33915 is foil.
+
 Invasion of Ravnica (109794) has two layout fields.
 
 ```json
@@ -305,8 +322,9 @@ Older exports omit this field. Consumers must accept its absence and ignore unkn
 
 `animated-avatars.json` is an ordinary, uncompressed JSON array with one record
 per effect-bearing avatar in numeric catalog-ID order. An export without these
-avatars contains `[]`. Join records to `card-data.jsonl.gz` by `id`. The catalog
-keeps `PREMIUM_EFFECT` in `mtgo` and the static artwork URL in `art_url`.
+avatars contains `[]`. Join records to `card-data.jsonl.gz` by `id`. The index
+keeps the numeric `premium_effect` field. The catalog supplies the same ID at
+`appearance.premium_effect.id` and the static artwork URL in `art_url`.
 Completion metadata and digests remain in `snapshot.json` and
 the preserved avatar archive includes the same `animated-avatars.json` file.
 
@@ -375,7 +393,7 @@ the exported links with the source references.
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
 `TEXT_POSITION` in the table above under their original names in `mtgo`.
 Schema 4 moves recognized values out of `mtgo` without duplicating them.
-For example, read `frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
+For example, read `appearance.frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
 The browser and avatar commands accept both schemas. A fresh export from a
 schema 3 capture writes schema 4. The first comparison across this change can
 report updates to every catalog record even if the source data stays the same.
