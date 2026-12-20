@@ -298,6 +298,14 @@ function flagValue(value) {
   if (number !== undefined) return number >= 1;
 }
 
+/** Schema 3 flags only identify a side when both are valid and exactly one is enabled. */
+function legacyFace(mtgo) {
+  const front = mtgo.IS_FRONT_FACE === undefined ? false : flagValue(mtgo.IS_FRONT_FACE);
+  const back = mtgo.IS_BACK_FACE === undefined ? false : flagValue(mtgo.IS_BACK_FACE);
+  if (front === undefined || back === undefined || front === back) return undefined;
+  return front ? "front" : "back";
+}
+
 /** Leave absent or unfamiliar flags out of the detail view. */
 function flagLabel(value) {
   const enabled = flagValue(value);
@@ -322,6 +330,7 @@ function renderCard(record) {
   ];
   const componentName = record.component?.name ?? mtgo.COMPONENT_NAME_STRING;
   const componentVersion = record.component?.version ?? mtgo.COMPONENT_VERSION_STRING;
+  const face = record.layout?.face ?? legacyFace(mtgo);
   const optional = [
     ["Color indicator", record.color_indicator],
     ["Supertypes", record.supertypes?.join(" ")],
@@ -335,6 +344,7 @@ function renderCard(record) {
     ["Form factor", enumLabel(record.layout?.form_factor, mtgo.FORM_FACTOR)],
     ["Title icon", enumLabel(record.layout?.title_icon, mtgo.TITLE_ICON)],
     ["Text position", enumLabel(record.layout?.text_position, mtgo.TEXT_POSITION)],
+    ["Face", face === "front" ? "Front" : face === "back" ? "Back" : undefined],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
     ["Defense", record.defense ?? mtgo.DEFENSE_STRING],

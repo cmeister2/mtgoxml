@@ -275,6 +275,32 @@ impl Appearance {
     }
 }
 
+/// The side of an object identified by MTGO's explicit face flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+pub enum CardFace {
+    /// The front face (`IS_FRONT_FACE`).
+    Front,
+    /// The back face (`IS_BACK_FACE`).
+    Back,
+}
+
+impl CardFace {
+    /// Consume both flags together only when they identify a single face.
+    fn take_from(fields: &mut BTreeMap<String, FriendlyValue>) -> Option<Self> {
+        let enabled = |name: &str| fields.get(name).map_or(Some(false), integer_flag);
+        let face = match (enabled("IS_FRONT_FACE")?, enabled("IS_BACK_FACE")?) {
+            (true, false) => Self::Front,
+            (false, true) => Self::Back,
+            _ => return None,
+        };
+        fields.remove("IS_FRONT_FACE");
+        fields.remove("IS_BACK_FACE");
+        Some(face)
+    }
+}
+
 /// Display settings supplied independently for a single catalog object.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -288,15 +314,21 @@ pub struct Layout {
     /// The catalog's `TEXT_POSITION` ID and optional name.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub text_position: Option<TextPosition>,
+    /// The side declared by the face flags, independent of links to other objects.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub face: Option<CardFace>,
 }
 
 impl Layout {
-    /// Whether all three layout properties are absent.
+    /// Whether all layout properties are absent.
     pub fn is_empty(&self) -> bool {
-        self.form_factor.is_none() && self.title_icon.is_none() && self.text_position.is_none()
+        self.form_factor.is_none()
+            && self.title_icon.is_none()
+            && self.text_position.is_none()
+            && self.face.is_none()
     }
 
-    /// Move recognized layout IDs out of the source map, leaving unfamiliar values intact.
+    /// Move recognized layout fields out of the source map, leaving unfamiliar values intact.
     fn take_from(fields: &mut BTreeMap<String, FriendlyValue>) -> Self {
         Self {
             form_factor: take_parsed(fields, "FORM_FACTOR", parse_signed)
@@ -305,6 +337,7 @@ impl Layout {
                 .map(|id| TitleIcon { id, name: None }),
             text_position: take_parsed(fields, "TEXT_POSITION", parse_signed)
                 .map(|id| TextPosition { id, name: None }),
+            face: CardFace::take_from(fields),
         }
     }
 }
@@ -598,12 +631,17 @@ fn take_parsed<T>(
 }
 
 /// Interpret presence-only fields and the client's signed integer flags.
+fn integer_flag(value: &FriendlyValue) -> Option<bool> {
+    match value {
+        FriendlyValue::Flag => Some(true),
+        FriendlyValue::Text(value) => Some(parse_signed(value)? >= 1),
+        FriendlyValue::Fields(_) => None,
+    }
+}
+
+/// Remove a flag only after recognizing its value.
 fn take_integer_flag(fields: &mut BTreeMap<String, FriendlyValue>, name: &str) -> Option<bool> {
-    let enabled = match fields.get(name)? {
-        FriendlyValue::Flag => true,
-        FriendlyValue::Text(value) => parse_signed(value)? >= 1,
-        FriendlyValue::Fields(_) => return None,
-    };
+    let enabled = integer_flag(fields.get(name)?)?;
     fields.remove(name);
     Some(enabled)
 }

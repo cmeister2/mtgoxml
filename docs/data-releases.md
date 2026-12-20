@@ -99,6 +99,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `FORM_FACTOR` | `layout.form_factor` | `FormFactor` ID and optional name |
 | `TITLE_ICON` | `layout.title_icon` | `TitleIcon` ID and optional name |
 | `TEXT_POSITION` | `layout.text_position` | `CardTextPosition` ID and optional name |
+| `IS_FRONT_FACE`, `IS_BACK_FACE` | `layout.face` | `"front"` or `"back"` |
 | Clone, face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -148,10 +149,14 @@ The exporter preserves leading zeros and omits `version` when absent.
 If the name is missing or is not text, both source fields stay in `mtgo`
 when present.
 
-The exporter omits `appearance` or `layout` when that group has no valid IDs.
-Each field in these groups has an integer `id` and an optional string `name`.
+The exporter omits `appearance` or `layout` when that group is empty.
+Client enum fields have an integer `id` and an optional string `name`.
 The exporter reads the names from the manifest-verified
 `Mtgo.Shared.Parser.Attributes.dll` for this client version.
+The same ID can have a different name in another client version.
+If the enum lacks an ID or the manifest omits the assembly, the object contains
+only `id`. The separate `CardStyle.xml` catalog describes layouts and does not
+supply these names.
 
 `appearance.frame_style` describes the catalog value before the client applies
 rendering overrides. Life from the Loam (23377) has `appearance.watermark`
@@ -177,25 +182,26 @@ the visual effect assigned to a card or avatar. Zero means no effect.
 Use `foil` to determine foil status. Both Mystical Tutor printings above
 have the `TraditionalFoil` effect, but only 33915 is foil.
 
-Invasion of Ravnica (109794) has two layout fields.
+Invasion of Ravnica (109794) has three layout fields.
 
 ```json
 {
   "layout": {
     "form_factor": {"id": 1, "name": "Transform"},
-    "title_icon": {"id": 11, "name": "TDFCFront"}
+    "title_icon": {"id": 11, "name": "TDFCFront"},
+    "face": "front"
   }
 }
 ```
 
 Nethroi, Apex of Death (80905) has only
 `"layout":{"text_position":{"id":3,"name":"High"}}`.
-Use `relationships` for links to other faces.
 
-The same ID can have a different name in another client version.
-If the enum lacks an ID or the manifest omits the assembly, the object contains
-only `id`. The separate `CardStyle.xml` catalog describes layouts and does not
-supply these names.
+The exporter sets `layout.face` when exactly one face flag is enabled. A presence
+flag or a positive integer enables a side. Missing flags, zero and negative
+integers leave a side disabled. When either flag is malformed or both sides
+have the same state, the original fields stay in `mtgo`. Use `relationships`
+for links to other faces.
 
 `art_url` follows the client's primary artwork selection using the inherited art ID,
 effective frame style, and card properties. Some styles provide an artwork crop;
@@ -402,7 +408,7 @@ set of targets. If a record includes `relationships`, the browser also compares
 the exported links with the source references.
 
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
-`TEXT_POSITION` in the table above under their original names in `mtgo`.
+`IS_BACK_FACE` in the table above under their original names in `mtgo`.
 Schema 4 moves recognized values out of `mtgo` without duplicating them.
 For example, read `appearance.frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
 The browser and avatar commands accept both schemas. A fresh export from a
