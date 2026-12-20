@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { Environment } from "minijinja-js";
 
 const artworkHost = "mtgo.patch.daybreakgames.com";
 const localOrigin = "http://127.0.0.1:4174";
@@ -54,6 +56,7 @@ const shards = {
       rules_text: '<img src=x onerror="window.sourceWasExecuted=true">\\n@iFixture text@i\\n[script]Unknown[/script] {NO_SUCH_SYMBOL}',
       flavor_text: 'Plain @i<img src=x onerror="window.flavorWasExecuted=true">@i\\n@-Attribution',
     })],
+    "Avatar - Éowyn & Co.": [card(901, "Avatar - Éowyn & Co.", { set: "CC" })],
   }, relations: {} },
 };
 // Explicit shard addresses and relationships test the browser contract; Rust tests
@@ -62,7 +65,7 @@ const index = [
   ["Mystical Tutor", 0, 1], ["Delver of Secrets", 1, 1], ["Insectile Aberration", 1, 1],
   ["Fire // Ice", 2, 1], ["Fire", 2, 2], ["Ice", 2, 2],
   ["Éowyn, Shieldmaiden", 3, 1], ["Treasure", 3, 4], ["Testing Bundle", 3, 8],
-  ["Literal <img> example", 3, 1],
+  ["Literal <img> example", 3, 1], ["Avatar - Éowyn & Co.", 3, 1],
 ];
 const manifest = {
   schema_version: 1, application_version: "1.2.3.4",
@@ -347,4 +350,138 @@ test("a late previous detail response cannot replace the newer card selection", 
   } finally {
     releaseFirst();
   }
+});
+
+test.describe("Vanguard gallery", () => {
+  // Render the production template with enough portraits to scroll well beyond the viewport.
+  const env = new Environment();
+  env.undefinedBehavior = "strict";
+  env.addTemplate("vanguards.html", readFileSync(new URL("../../templates/vanguards.html", import.meta.url), "utf8"));
+  const vanguards = Array.from({ length: 101 }, (_, i) => {
+    const id = 901 + i;
+    const title = i === 0 ? "Éowyn & Co." : `Portrait ${i}`;
+    return {
+      id, title, name: `Avatar - ${title}`, set: "VAN", artist: null,
+      art_url: `//${artworkHost}/${id}_avatar.jpg`, rules: null, hand: null, life: null,
+      animated: i === 1 || i === 2, preview: i === 1 ? "assets/preview.webp" : null,
+    };
+  });
+  Object.assign(vanguards[0], {
+    set: "CC", artist: "Renée", hand: 1, life: -2, rules: "{U}: Draw a card.\\n@iLiteral <img>@i",
+  });
+  const html = env.renderTemplate("vanguards.html", {
+    application_version: manifest.application_version, has_avatars: true, vanguards,
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route((url) => url.pathname === "/mtgoxml/vanguards/",
+      (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+  });
+
+  test("searches the catalog and opens the exact card with its original name", async ({ page }) => {
+    await openCatalog(page);
+    await page.getByRole("link", { name: "Vanguard gallery" }).click();
+    const search = page.getByRole("searchbox");
+    await expect(search).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(vanguards.length);
+    await expect(page.locator("#gallery img").first()).toHaveAttribute("loading", "eager");
+    await expect(page.locator("#gallery img").last()).toHaveAttribute("loading", "lazy");
+    await page.locator("fieldset").getByText("Cosmetic").click();
+    await expect(page.getByRole("listitem")).toHaveCount(vanguards.length - 1);
+    await page.locator("fieldset").getByText("With rules").click();
+    await expect(page.locator("#gallery li")).toHaveCount(1);
+    await search.fill("renee");
+    await expect(page.locator(".name")).toHaveText("Éowyn & Co.");
+    await search.fill("Avatar - Eowyn");
+    await page.reload();
+    await expect(search).toHaveValue("Avatar - Eowyn");
+    await expect(page.getByRole("radio", { name: /With rules/ })).toBeChecked();
+    await page.locator("#gallery a").click();
+    const viewer = page.getByRole("dialog");
+    await expect(viewer).toContainText("Art by Renée");
+    await expect(viewer).toContainText("Starting hand size change: +1");
+    await expect(viewer).toContainText("Starting life total change: -2");
+    await expect(viewer.getByRole("img", { name: "blue mana" })).toBeVisible();
+    await expect(viewer.locator("#rules i")).toHaveText("Literal <img>");
+    await expect(viewer.locator("#rules img")).toHaveCount(0);
+    await expect(viewer.getByLabel("Next Vanguard")).toBeDisabled();
+    await viewer.getByRole("link", { name: "View in card browser" }).click();
+    await expect(page.locator("#card-name")).toHaveText("Avatar - Éowyn & Co.");
+    await expect(page.locator("#printing")).toHaveValue("901");
+  });
+
+  test("shows all portraits together and restores focus at the end of the grid", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("./vanguards/?sort=reverse&page=2");
+    await expect(page).toHaveURL(/\?sort=reverse$/);
+    await expect(page.getByRole("listitem")).toHaveCount(vanguards.length);
+    await expect(page.getByRole("button", { name: /^(Previous|Next)$/ })).toHaveCount(0);
+    await expect(page.locator(".name").first()).toHaveText("Portrait 100");
+    await page.locator("#gallery a").first().press("Enter");
+    await page.getByRole("button", { name: "Previous Vanguard" }).click();
+    await expect(page.locator("#position")).toHaveText("101 of 101");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#title")).toHaveText("Portrait 100");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#gallery a").last()).toBeFocused();
+    await expect(page.locator("#gallery a").last()).toBeInViewport();
+    await expect(page).toHaveURL(/\?sort=reverse$/);
+    await page.getByLabel("Sort by").selectOption("name");
+    await expect(page.locator(".name").first()).toHaveText("Éowyn & Co.");
+    await page.getByRole("searchbox").fill("941");
+    await expect(page.locator(".name")).toHaveText("Portrait 40");
+    await page.locator("fieldset").getByText("With rules").click();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page).toHaveURL(/\/mtgoxml\/vanguards\/$/);
+    await expect(page.getByRole("listitem")).toHaveCount(vanguards.length);
+    await expect(page.getByRole("searchbox")).toBeFocused();
+  });
+
+  test("requests previews on play and keeps unrendered avatars browsable", async ({ page }) => {
+    const requests = [];
+    await page.route("**/avatars/assets/preview.webp", (route) => {
+      requests.push(route.request().url());
+      return route.fulfill({ contentType: "image/svg+xml", body: previewImage });
+    });
+    await page.goto("./vanguards/?type=animated");
+    await expect(page.locator("#gallery li")).toHaveCount(2);
+    await page.locator("#gallery a").first().click();
+    expect(requests).toEqual([]);
+    await page.getByRole("button", { name: "Play animation" }).click();
+    await expect(page.locator("#portrait img")).toHaveAttribute("src", "../avatars/assets/preview.webp");
+    await expect(page.locator("#preview-status")).toBeEmpty();
+    expect(requests).toEqual([`${localOrigin}/mtgoxml/avatars/assets/preview.webp`]);
+    await page.getByRole("button", { name: "Show still" }).click();
+    await expect(page.locator("#portrait img")).toHaveAttribute("src", /902_avatar\.jpg$/);
+    await page.getByRole("button", { name: "Next Vanguard" }).click();
+    await expect(page.locator("#preview-status")).toHaveText("Animation preview unavailable.");
+    await expect(page.locator("#animate")).toBeHidden();
+  });
+
+  test("retries missing CDN artwork without losing the rules or link", async ({ page }) => {
+    const image = "**/901_avatar.jpg";
+    await page.route(image, (route) => route.fulfill({ status: 404 }));
+    await page.goto("./vanguards/?q=901");
+    await expect(page.locator("#gallery .art")).toHaveText("Artwork unavailable");
+    await page.locator("#gallery a").click();
+    await expect(page.locator("#portrait")).toHaveText("Artwork unavailable");
+    await expect(page.locator("#rules")).toContainText("Draw a card.");
+    await expect(page.locator("#card-link")).toBeVisible();
+    await page.unroute(image);
+    await page.getByRole("button", { name: "Retry artwork" }).click();
+    await expect.poll(() => page.locator("#portrait img").evaluate((img) => img.naturalWidth)).toBe(16);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.locator("#gallery .art img")).toBeVisible();
+  });
+
+  test("keeps the complete list and exact links usable without the gallery script", async ({ page }) => {
+    await page.route("**/vanguards.js", (route) => route.abort());
+    await page.goto("./vanguards/");
+    await expect(page.getByRole("searchbox")).toBeHidden();
+    await expect(page.locator("#gallery li")).toHaveCount(vanguards.length);
+    await page.locator("#gallery a").first().click();
+    await expect(page.locator("#card-name")).toHaveText("Avatar - Éowyn & Co.");
+    await expect(page.locator("#printing")).toHaveValue("901");
+  });
 });

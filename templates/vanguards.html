@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Browse Magic Online Vanguard artwork, gameplay rules and animated avatars.">
+  <title>Vanguard gallery | MTGO</title>
+  <link rel="stylesheet" href="../vanguards.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mana-font@1.18.0/css/mana.min.css">
+  <script type="module" src="../vanguards.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="cards" viewBox="0 0 24 24"><path d="m7 5-5 2 5 15 9-3"/><rect x="9" y="2" width="12" height="15" rx="2"/></symbol>
+    <symbol id="life" viewBox="0 0 24 24"><path d="M20 5a5.5 5.5 0 0 0-8 0 5.5 5.5 0 0 0-8 8l8 8 8-8a5.5 5.5 0 0 0 0-8Z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m10 8 6 4-6 4Z"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  </svg>
+  <nav aria-label="MTGO">
+    <a href="../"><svg aria-hidden="true"><use href="#cards"/></svg>MTGO card browser</a>
+    {% if has_avatars %}<a href="../avatars/"><svg aria-hidden="true"><use href="#play"/></svg>Animated avatars</a>{% endif %}
+  </nav>
+  <main>
+    <form id="filters" role="search" autocomplete="off">
+      <h1>Vanguard gallery</h1>
+      <label class="search">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <input type="search" name="q" placeholder="Name, artist or ID" aria-label="Search by name, artist or ID">
+      </label>
+      <fieldset>
+        <legend class="visually-hidden">Filter Vanguards</legend>
+        <label><input type="radio" name="type" value="all" checked>All <span></span></label>
+        <label><input type="radio" name="type" value="rules">With rules <span></span></label>
+        <label><input type="radio" name="type" value="cosmetic">Cosmetic <span></span></label>
+        <label><input type="radio" name="type" value="animated">Animated <span></span></label>
+      </fieldset>
+      <label class="sort" title="Sort by">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16m-4-4 4 4 4-4m6 4V4m-4 4 4-4 4 4"/></svg>
+        <select name="sort" aria-label="Sort by">
+          <option value="id">Lowest ID</option>
+          <option value="reverse">Highest ID</option>
+          <option value="name">Name A to Z</option>
+          <option value="descending">Name Z to A</option>
+        </select>
+      </label>
+    </form>
+    <p id="status" class="visually-hidden" role="status"></p>
+    {% if vanguards %}
+    <ul id="gallery" aria-label="Vanguards">
+    {% for v in vanguards %}
+      <li data-id="{{ v.id }}" data-set="{{ v.set }}"
+          {%- if v.artist %} data-artist="{{ v.artist }}"{% endif %}
+          {%- if v.rules %} data-rules="{{ v.rules }}"{% endif %}
+          {%- if v.animated %} data-animated{% if v.preview %} data-preview="../avatars/{{ v.preview }}"{% endif %}{% endif %}>
+        <a href="../#name={{ v.name|urlencode }}&amp;id={{ v.id }}">
+          <span class="art">{% if v.art_url %}<img src="{{ v.art_url }}" width="256" height="210" loading="lazy" decoding="async" alt="">{% else %}Artwork unavailable{% endif %}</span>
+          <span class="name">{{ v.title }}</span>
+          <span class="meta">
+            <span>ID {{ v.id }}</span>
+            {% if v.hand is not none %}
+            <span class="change" title="Starting hand size change">
+              <svg aria-hidden="true"><use href="#cards"/></svg>
+              <span class="change-label">Starting hand size change:</span> {{ "+" if v.hand > 0 }}{{ v.hand }}
+            </span>
+            {% endif %}
+            {% if v.life is not none %}
+            <span class="change" title="Starting life total change">
+              <svg aria-hidden="true"><use href="#life"/></svg>
+              <span class="change-label">Starting life total change:</span> {{ "+" if v.life > 0 }}{{ v.life }}
+            </span>
+            {% endif %}
+            {% if v.animated %}<span><svg aria-hidden="true"><use href="#play"/></svg>Animated</span>{% elif v.rules and v.hand is none and v.life is none %}<span>With rules</span>{% endif %}
+          </span>
+        </a>
+      </li>
+    {% endfor %}
+    </ul>
+    <div id="empty" hidden>
+      <p>No Vanguards match your search and filter.</p>
+      <button type="reset" form="filters">Clear filters</button>
+    </div>
+    {% else %}
+    <p>This catalog contains no Vanguards.</p>
+    {% endif %}
+  </main>
+  <footer>
+    <span>MTGO {{ application_version }}</span>
+    <a href="https://github.com/cmeister2/mtgoxml">Source and data downloads</a>
+  </footer>
+  <dialog aria-labelledby="title" closedby="any">
+    <div class="viewer">
+      <div class="toolbar">
+        <button type="button" id="back" aria-label="Previous Vanguard"><svg aria-hidden="true"><use href="#left"/></svg></button>
+        <span id="position"></span>
+        <button type="button" id="forward" aria-label="Next Vanguard"><svg aria-hidden="true"><use href="#right"/></svg></button>
+        <button type="button" id="close" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="details">
+        <div>
+          <div class="art" id="portrait"></div>
+          <button id="retry-art" type="button" hidden>Retry artwork</button>
+          <button id="animate" type="button" hidden>Play animation</button>
+          <p id="preview-status" role="status"></p>
+          <div id="changes"></div>
+        </div>
+        <div class="description">
+          <h2 id="title" aria-live="polite"></h2>
+          <p id="credit"></p>
+          <p id="rules"></p>
+          <a id="card-link">View in card browser</a>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

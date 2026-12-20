@@ -16,6 +16,8 @@ use super::{Result, Snapshot, checksum_assets, digest_file, load_snapshot, read_
 
 /// Verified animated-avatar assets and their standalone public gallery.
 mod avatars;
+/// All Vanguards in the verified catalog, including static and cosmetic avatars.
+mod vanguards;
 
 /// Version of the browser manifest, index, shard wrapper, and relationship links.
 const BROWSER_SCHEMA_VERSION: u32 = 1;
@@ -28,9 +30,14 @@ const MAX_BROWSER_ID: u64 = 9_007_199_254_740_991;
 /// Unique suffixes prevent simultaneous builds from sharing a staging directory.
 static NEXT_BUILD: AtomicU64 = AtomicU64::new(0);
 /// Frontend sources are embedded so the installed executable can build a site.
-const WEB_ASSETS: [(&str, &[u8]); 6] = [
+const WEB_ASSETS: [(&str, &[u8]); 8] = [
     ("app.js", include_bytes!("../../../web/app.js")),
     ("styles.css", include_bytes!("../../../web/styles.css")),
+    ("vanguards.js", include_bytes!("../../../web/vanguards.js")),
+    (
+        "vanguards.css",
+        include_bytes!("../../../web/vanguards.css"),
+    ),
     ("search.js", include_bytes!("../../../web/search.js")),
     ("format.js", include_bytes!("../../../web/format.js")),
     ("symbols.js", include_bytes!("../../../web/symbols.js")),
@@ -177,6 +184,10 @@ fn render_template(name: &str, context: impl Serialize) -> Result<String> {
         "avatars.html",
         include_str!("../../../templates/avatars.html"),
     )?;
+    environment.add_template(
+        "vanguards.html",
+        include_str!("../../../templates/vanguards.html"),
+    )?;
     Ok(environment
         .get_template(name)?
         .render(minijinja::value::Serde(context))?)
@@ -194,8 +205,9 @@ pub(super) fn build(input: &Path, output: &Path) -> Result<()> {
     let (snapshot, _) = load_snapshot(input)?;
     let checksums = verify_checksums(input, &snapshot)?;
     verify_completion(&snapshot, &checksums)?;
-    avatars::build(input, &staging.path, &snapshot)?;
+    let previews = avatars::build(input, &staging.path, &snapshot)?;
     let records = read_catalog(input, &snapshot)?;
+    vanguards::build(&staging.path, &snapshot, &records, &previews)?;
     let (index, shards) = partition(records)?;
     let data_directory = staging.path.join("data");
     let temporary_bundle = data_directory.join("building");
@@ -621,7 +633,18 @@ mod tests {
 
         /// Add a complete avatar sidecar with one rendered, missing, and unsupported definition.
         fn capture_with_avatars(&self) -> (PathBuf, Snapshot) {
-            let input = self.capture(&[record(1, "Card", "CARD", 10)]);
+            let mut records = vec![record(1, "Card", "CARD", 10)];
+            for (id, name) in [
+                (10, "Avatar <&> \"test\""),
+                (11, "Missing"),
+                (12, "Unknown"),
+            ] {
+                let mut avatar = record(id, name, "CARD", id * 2);
+                avatar["mtgo"]["IS_VANGUARD"] = json!("1");
+                avatar["mtgo"]["PREMIUM_EFFECT"] = json!("9");
+                records.push(avatar);
+            }
+            let input = self.capture(&records);
             let (mut metadata, _) = load_snapshot(&input).unwrap();
             let webp = avatar_webp();
             write_avatar_index(
@@ -830,6 +853,55 @@ mod tests {
         assert!(!first.join("avatars").exists());
     }
 
+    /// All effective Vanguards get exact card links, even without an animation archive.
+    #[test]
+    fn vanguard_gallery_uses_flags_and_external_artwork() -> Result<()> {
+        let directory = TestDirectory::new();
+        let mut playable = record(20, "Avatar - Éowyn & Co.", "CARD", 40);
+        playable["set"] = json!("CC");
+        playable["mtgo"]["IS_VANGUARD"] = json!(" 2 ");
+        playable["mtgo"]["STARTING_HAND_SIZE_CHANGE"] = json!("1");
+        playable["mtgo"]["STARTING_LIFE_TOTAL_CHANGE"] = json!("-2");
+        playable["art_url"] = json!("http://mtgo.patch.daybreakgames.com/123_avatar.jpg");
+        playable["artist"] = json!("A & B");
+        playable["rules_text"] = json!("Draw {U}. \"<img>\"");
+        let mut cosmetic = record(10, "Avatar - Cosmetic", "CARD", 20);
+        cosmetic["mtgo"]["IS_VANGUARD"] = json!(true);
+        cosmetic["mtgo"]["PREMIUM_EFFECT"] = json!("0");
+        cosmetic["art_url"] = json!("https://example.test/10c_avatar.jpg");
+        cosmetic["rules_text"] = json!(" ");
+        let mut no_art = record(30, "No art", "CARD", 60);
+        no_art["mtgo"]["IS_VANGUARD"] = json!("1");
+        no_art["art_url"] = json!("javascript:alert(1)");
+        let mut disabled = record(40, "Avatar - Disabled", "CARD", 80);
+        disabled["set"] = json!("VAN");
+        disabled["mtgo"]["IS_VANGUARD"] = json!("0");
+        let input = directory.capture(&[playable, cosmetic, disabled, no_art]);
+        let output = directory.path.join("site");
+        build(&input, &output)?;
+
+        let page = fs::read_to_string(output.join("vanguards/index.html"))?.replace("&#x2f;", "/");
+        assert_eq!(page.matches("data-id=").count(), 3);
+        assert!(page.contains("data-id=\"20\" data-set=\"CC\""));
+        assert!(!page.contains("Disabled"));
+        assert!(page.contains(">Éowyn &amp; Co.</span>"));
+        assert!(page.contains("../#name=Avatar%20-%20%C3%89owyn%20%26%20Co.&amp;id=20"));
+        assert!(page.contains("data-artist=\"A &amp; B\""));
+        assert_eq!(page.matches("data-rules=").count(), 1);
+        assert!(page.contains("Draw {U}. &quot;&lt;img&gt;&quot;"));
+        assert!(page.contains("Starting hand size change:</span> +1"));
+        assert!(page.contains("Starting life total change:</span> -2"));
+        assert!(page.contains("src=\"//mtgo.patch.daybreakgames.com/123_avatar.jpg\""));
+        assert!(page.contains("src=\"https://example.test/10c_avatar.jpg\""));
+        assert!(page.contains("loading=\"lazy\""));
+        assert!(page.contains("Artwork unavailable"));
+        assert!(!page.contains("javascript:"));
+        assert!(!page.contains("data-animated"));
+        assert!(!page.contains("../avatars/"));
+        assert_eq!(fs::read_dir(output.join("vanguards"))?.count(), 1);
+        Ok(())
+    }
+
     /// Optional auxiliary assets are verified while card records and browser schema stay intact.
     #[test]
     fn verifies_client_data_assets_without_changing_browser_records() {
@@ -969,6 +1041,12 @@ mod tests {
         assert!(gallery.contains("loading=\"lazy\""));
         assert!(gallery.contains("Source texture unavailable"));
         assert!(gallery.contains("Unsupported animation"));
+        let vanguards = fs::read_to_string(output.join("vanguards/index.html")).unwrap();
+        assert_eq!(vanguards.matches("data-animated").count(), 3);
+        assert_eq!(vanguards.matches("data-preview=").count(), 1);
+        assert!(vanguards.replace("&#x2f;", "/").contains(&format!(
+            "data-id=\"10\" data-set=\"TEST\" data-animated data-preview=\"../avatars/{relative}\""
+        )));
         assert!(
             crate::finalize_avatars(&input, avatars)
                 .unwrap_err()

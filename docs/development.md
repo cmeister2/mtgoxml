@@ -77,11 +77,10 @@ those fixtures relative to their new package location.
 
 ## Website templates
 
-The card browser and avatar gallery HTML live in `templates/index.html` and
-`templates/avatars.html`. The exporter embeds and renders them with MiniJinja;
-building a site requires no separate template files or template runtime.
-Dynamic HTML values are escaped by the template engine. JavaScript and CSS
-remain in `web/`.
+The card browser and galleries use `templates/index.html`, `templates/vanguards.html`,
+and `templates/avatars.html`. The exporter embeds these templates and renders
+them with MiniJinja. The site build needs no separate template files or template
+runtime. MiniJinja escapes dynamic HTML values. JavaScript and CSS live in `web/`.
 
 ## Releases
 

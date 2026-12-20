@@ -18,7 +18,7 @@
   <main>
     <h1>MTGO animated avatars</h1>
     <p>MTGO {{ application_version }} · {{ rendered_count }} rendered · {{ missing_count }} unavailable · {{ unsupported_count }} unsupported</p>
-    <nav><a href="../">Card browser</a> · <a href="index.json">JSON manifest</a></nav>
+    <nav><a href="../">Card browser</a> · <a href="../vanguards/">Vanguard gallery</a> · <a href="index.json">JSON manifest</a></nav>
     <ul class="avatar-grid">
     {% for avatar in avatars %}
       {% set name = avatar.name if avatar.name is string else "Avatar " ~ avatar.id %}
