@@ -62,7 +62,7 @@ pub(super) fn build(
     for (&id, record) in records {
         // Avoid deserializing unrelated records. The library interprets the flag.
         let fields = &record["mtgo"];
-        if fields.get("IS_VANGUARD").is_none() {
+        if record.get("vanguard").is_none() && fields.get("IS_VANGUARD").is_none() {
             continue;
         }
         let card = FriendlyObject::deserialize(record)?;
@@ -70,7 +70,7 @@ pub(super) fn build(
             continue;
         };
         let name = exact_name(record, id)?;
-        let change = |field: &str| fields[field].as_str()?.trim().parse().ok();
+        let legacy_change = |field: &str| fields[field].as_str()?.trim().parse().ok();
         vanguards.push(Vanguard {
             id,
             name,
@@ -79,8 +79,12 @@ pub(super) fn build(
             artist: card.artist,
             art_url: card.art_url.as_deref().and_then(image_source),
             rules: card.rules_text.filter(|text| !text.trim().is_empty()),
-            hand: change("STARTING_HAND_SIZE_CHANGE"),
-            life: change("STARTING_LIFE_TOTAL_CHANGE"),
+            hand: card
+                .hand_modifier
+                .or_else(|| legacy_change("STARTING_HAND_SIZE_CHANGE")),
+            life: card
+                .life_modifier
+                .or_else(|| legacy_change("STARTING_LIFE_TOTAL_CHANGE")),
             animated: avatar.premium_effect() != 0,
             preview: previews.get(&id).map(String::as_str),
         });

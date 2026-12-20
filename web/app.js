@@ -63,7 +63,7 @@ async function loadCatalog(fresh = false) {
   const response = await fetch(url, { cache: "no-cache" });
   if (!response.ok) throw new Error(`Catalog request failed (${response.status}).`);
   const next = await response.json();
-  if (next.schema_version !== 1 || typeof next.index !== "string" ||
+  if (![1, 2].includes(next.schema_version) || typeof next.index !== "string" ||
       typeof next.shards !== "string" || typeof next.application_version !== "string") {
     throw new Error("This catalog format is not supported by this page.");
   }
@@ -232,9 +232,14 @@ async function selectEntry(entry, selectedId = null, retry = true) {
   }
 }
 
+/** Schema 3 stores the object type in the MTGO map. */
+function objectType(record) {
+  return record.object_type ?? record.mtgo?.DIGITAL_OBJECT_TYPE_CODE_STRING;
+}
+
 /** Classify records by the explicit MTGO object type, including card components. */
 function isCard(record) {
-  return ["CARD", "SUBC"].includes(record.mtgo?.DIGITAL_OBJECT_TYPE_CODE_STRING);
+  return ["CARD", "SUBC"].includes(objectType(record));
 }
 
 /** Populate native printing controls while preserving distinct digital objects. */
@@ -267,18 +272,51 @@ function displayValue(value) {
   return value === undefined || value === null || value === "" ? "—" : String(value);
 }
 
+/** Read schema 3 integer text without coercing empty strings, groups or unknown values. */
+function legacyInteger(value) {
+  if (typeof value !== "string" || !/^[+-]?\d+$/.test(value.trim())) return undefined;
+  const number = Number(value);
+  return number >= -2147483648 && number <= 2147483647 ? number : undefined;
+}
+
+/** Both presence flags and positive MTGO integers enable a property. */
+function flagLabel(value) {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  const number = legacyInteger(value);
+  if (number !== undefined) return number >= 1 ? "Yes" : "No";
+}
+
+/** Use the same signed values as the Vanguard gallery, including explicit zero. */
+function modifierLabel(value) {
+  return value > 0 ? `+${value}` : value;
+}
+
 /** Render the selected object without interpreting any source property as HTML. */
 function renderCard(record) {
   const mtgo = record.mtgo || {};
+  const frame = record.frame_style;
   const fields = [
     ["MTGO ID", record.id], ["Set", record.set], ["Collector number", record.collector_number],
     ["Foil", record.foil ? "Yes" : "No"], ["Mana cost", record.mana_cost],
     ["Mana value", record.mana_value], ["Colors", record.colors], ["Color identity", record.color_identity],
     ["Rarity", record.rarity?.replaceAll("_", " ")], ["Artist", record.artist],
-    ["Object type", mtgo.DIGITAL_OBJECT_TYPE_CODE_STRING],
+    ["Object type", objectType(record)],
   ];
-  if (mtgo.POWERTOUGHNESS_STRING !== undefined) fields.push(["Power / toughness", mtgo.POWERTOUGHNESS_STRING]);
-  if (mtgo.LOYALTY !== undefined) fields.push(["Loyalty", mtgo.LOYALTY]);
+  const optional = [
+    ["Frame style", frame?.name ? `${frame.name} (${frame.id})` : frame?.id ?? legacyInteger(mtgo.FRAMESTYLE)],
+    ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
+    ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
+    ["Defense", record.defense ?? mtgo.DEFENSE_STRING],
+    ["Printed set", record.printed_set ?? mtgo.PRINTEDCARDSET_STRING],
+    ["Alternate name", record.alternate_name ?? mtgo.ALT_NAME_STRING],
+    ["Interchangeable name", record.interchangeable_name ?? mtgo.INTERCHANGEABLE_NAME_STRING],
+    ["Promo", flagLabel(record.promo ?? mtgo.IS_PROMO)],
+    ["Untradable", flagLabel(record.untradable ?? mtgo.UNTRADABLE)],
+    ["Vanguard", flagLabel(record.vanguard ?? mtgo.IS_VANGUARD)],
+    ["Starting hand size change", modifierLabel(record.hand_modifier ?? legacyInteger(mtgo.STARTING_HAND_SIZE_CHANGE))],
+    ["Starting life total change", modifierLabel(record.life_modifier ?? legacyInteger(mtgo.STARTING_LIFE_TOTAL_CHANGE))],
+  ];
+  fields.push(...optional.filter(([, value]) => typeof value === "string" || typeof value === "number"));
   elements["card-fields"].replaceChildren();
   for (const [label, value] of fields) {
     // Explicit elements keep nested or unusual source values out of HTML parsing.

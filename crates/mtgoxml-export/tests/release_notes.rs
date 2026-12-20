@@ -52,6 +52,7 @@ fn preview_release_notes() -> Result<()> {
     let directory = TempDir::new()?;
     let mut metadata = snapshot_metadata();
     metadata["object_count"] = json!(120);
+    metadata["schema_version"] = json!(4);
     metadata["artwork"] = json!({
         "config_url": "https://example.test/MTGO.exe.config",
         "config_sha256": "b".repeat(64),
@@ -88,6 +89,7 @@ fn preview_release_notes() -> Result<()> {
         json!({
             "current_tag": TAG,
             "baseline_tag": "mtgo-data-3.4.160.4718",
+            "baseline_schema_version": 3,
             "catalog": {"added": 12, "updated": 5, "removed": 2},
             "card_styles": {"added": 1, "updated": 0, "removed": 0},
             "store_images": {"added": 3, "updated": 1, "removed": 0},
@@ -104,7 +106,7 @@ fn preview_release_notes() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     let notes = std::str::from_utf8(&output.stdout)?;
-    assert!(!notes.trim().is_empty());
+    assert!(notes.contains("catalog changed from schema 3 to schema 4"));
     print!("{notes}");
     Ok(())
 }
@@ -141,7 +143,8 @@ fn preview_renders_templates_to_stdout() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     let notes = std::str::from_utf8(&output.stdout)?;
-    assert!(notes.contains("- 2 card objects"));
+    assert!(notes.contains("- 2 card objects (catalog schema 3)"));
+    assert!(!notes.contains("catalog changed"));
     assert!(!notes.contains("store image records"));
     assert!(notes.contains("Changes since `mtgo-data-3.4.160.4718`"));
     assert!(notes.contains("| Catalog | 1 | 0 | 0 |"));

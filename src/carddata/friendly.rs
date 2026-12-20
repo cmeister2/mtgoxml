@@ -160,6 +160,17 @@ impl<'de> serde::Deserialize<'de> for FriendlyValue {
     }
 }
 
+/// The catalog's frame style before the client applies rendering overrides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FrameStyle {
+    /// Original `FRAMESTYLE` ID, even if the client has no name for this value.
+    pub id: i32,
+    /// The `CardFrameStyle` name from the matching client version, when available.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub name: Option<String>,
+}
+
 /// A readable, owned view of a resolved card, token, product, or other object.
 ///
 /// Only explicitly recognized fields are promoted to friendly names. A field
@@ -167,8 +178,8 @@ impl<'de> serde::Deserialize<'de> for FriendlyValue {
 /// its optional friendly field is `None`. Missing text and explicit empty text
 /// remain distinct. `serde` serialization omits optional fields that are `None`.
 ///
-/// Printed statistics, engine identifiers, and nested groups stay in `mtgo`;
-/// this projection does not infer additional aliases from source-name suffixes.
+/// Printed statistics retain their source text. Separate engine values such as
+/// `POWER` and `TOUGHNESS` and all nested groups stay in `mtgo`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FriendlyObject {
@@ -225,6 +236,45 @@ pub struct FriendlyObject {
     pub rarity: Option<Rarity>,
     /// The effective foil property, using [`ResolvedObject::is_foil`] semantics.
     pub foil: bool,
+    /// `DIGITAL_OBJECT_TYPE_CODE_STRING`, such as `CARD`, `SUBC`, or `TCKT`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub object_type: Option<String>,
+    /// `POWERTOUGHNESS_STRING`, including expressions such as `*/1+*`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub power_toughness: Option<String>,
+    /// `LOYALTY_STRING`, including `X` and explicit empty text.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub loyalty: Option<String>,
+    /// `DEFENSE_STRING`, preserved as printed text.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub defense: Option<String>,
+    /// `IS_PROMO`, true for a presence flag or a positive integer.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub promo: Option<bool>,
+    /// `PRINTEDCARDSET_STRING`, the set code printed on the card.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub printed_set: Option<String>,
+    /// `ALT_NAME_STRING`, the alternate display name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub alternate_name: Option<String>,
+    /// `INTERCHANGEABLE_NAME_STRING`, the name of an interchangeable card.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub interchangeable_name: Option<String>,
+    /// `UNTRADABLE`, true for a presence flag or a positive integer.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub untradable: Option<bool>,
+    /// `IS_VANGUARD`, true for a presence flag or a positive integer.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub vanguard: Option<bool>,
+    /// `STARTING_HAND_SIZE_CHANGE`, including a change of zero.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub hand_modifier: Option<i32>,
+    /// `STARTING_LIFE_TOTAL_CHANGE`, including a change of zero.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub life_modifier: Option<i32>,
+    /// `FRAMESTYLE`, with a name only when a caller supplies it.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub frame_style: Option<FrameStyle>,
     /// Every effective field not consumed by a recognized friendly alias.
     ///
     /// Source names, numeric-looking strings, empty text, flags, and nested
@@ -235,12 +285,11 @@ pub struct FriendlyObject {
 impl ResolvedObject<'_> {
     /// Build an owned friendly view while retaining all unmapped effective fields.
     ///
-    /// Text aliases are `CARDNAME_STRING`, `ARTIST_NAME_STRING`,
-    /// `REAL_ORACLETEXT_STRING`, `FLAVORTEXT_STRING`, `MANA_COST_STRING`, and
-    /// `COLLECTOR_INFO_STRING`. Decimal `ARTID` and `CONVERTED_MANA_COST`, known
-    /// `COLOR` and `COLOR_IDENTITY` tokens, and known `RARITY_STATUS` values are
-    /// normalized only when fully recognized. `CARDSETNAME_STRING` supplies the
-    /// set code when it is text; otherwise the source fragment supplies it.
+    /// See [`FriendlyObject`] for the complete property mapping. A text
+    /// `CARDSETNAME_STRING` supplies the set code. If it is absent or has another
+    /// representation, the source fragment supplies the set code.
+    /// The frame ID comes from the catalog. To add a frame name, use the
+    /// `CardFrameStyle` enum from the same client version as the catalog.
     ///
     /// Successfully promoted fields, including `IS_FOIL`, are removed from the
     /// retained MTGO map. Unfamiliar optional values stay there unchanged.
@@ -269,6 +318,20 @@ impl ResolvedObject<'_> {
         let colors = take_parsed(&mut mtgo, "COLOR", parse_colors);
         let color_identity = take_parsed(&mut mtgo, "COLOR_IDENTITY", parse_colors);
         let rarity = take_parsed(&mut mtgo, "RARITY_STATUS", Rarity::from_source);
+        let object_type = take_text(&mut mtgo, "DIGITAL_OBJECT_TYPE_CODE_STRING");
+        let power_toughness = take_text(&mut mtgo, "POWERTOUGHNESS_STRING");
+        let loyalty = take_text(&mut mtgo, "LOYALTY_STRING");
+        let defense = take_text(&mut mtgo, "DEFENSE_STRING");
+        let promo = take_integer_flag(&mut mtgo, "IS_PROMO");
+        let printed_set = take_text(&mut mtgo, "PRINTEDCARDSET_STRING");
+        let alternate_name = take_text(&mut mtgo, "ALT_NAME_STRING");
+        let interchangeable_name = take_text(&mut mtgo, "INTERCHANGEABLE_NAME_STRING");
+        let untradable = take_integer_flag(&mut mtgo, "UNTRADABLE");
+        let vanguard = take_integer_flag(&mut mtgo, "IS_VANGUARD");
+        let hand_modifier = take_parsed(&mut mtgo, "STARTING_HAND_SIZE_CHANGE", parse_signed);
+        let life_modifier = take_parsed(&mut mtgo, "STARTING_LIFE_TOTAL_CHANGE", parse_signed);
+        let frame_style = take_parsed(&mut mtgo, "FRAMESTYLE", parse_signed)
+            .map(|id| FrameStyle { id, name: None });
         let set = self.set_code().to_owned();
         let source_set = (self.set().id != set).then(|| self.set().id.clone());
         take_text(&mut mtgo, "CARDSETNAME_STRING");
@@ -291,6 +354,19 @@ impl ResolvedObject<'_> {
             color_identity,
             rarity,
             foil,
+            object_type,
+            power_toughness,
+            loyalty,
+            defense,
+            promo,
+            printed_set,
+            alternate_name,
+            interchangeable_name,
+            untradable,
+            vanguard,
+            hand_modifier,
+            life_modifier,
+            frame_style,
             mtgo,
         })
     }
@@ -322,6 +398,22 @@ fn take_parsed<T>(
         fields.remove(name);
     }
     parsed
+}
+
+/// Interpret presence-only fields and the client's signed integer flags.
+fn take_integer_flag(fields: &mut BTreeMap<String, FriendlyValue>, name: &str) -> Option<bool> {
+    let enabled = match fields.get(name)? {
+        FriendlyValue::Flag => true,
+        FriendlyValue::Text(value) => parse_signed(value)? >= 1,
+        FriendlyValue::Fields(_) => return None,
+    };
+    fields.remove(name);
+    Some(enabled)
+}
+
+/// Read a signed client integer without substituting a default for invalid text.
+fn parse_signed(value: &str) -> Option<i32> {
+    value.trim().parse().ok()
 }
 
 /// Recognize unsigned ASCII decimal text without trimming or accepting other syntax.

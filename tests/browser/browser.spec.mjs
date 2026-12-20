@@ -56,7 +56,24 @@ const shards = {
       rules_text: '<img src=x onerror="window.sourceWasExecuted=true">\\n@iFixture text@i\\n[script]Unknown[/script] {NO_SUCH_SYMBOL}',
       flavor_text: 'Plain @i<img src=x onerror="window.flavorWasExecuted=true">@i\\n@-Attribution',
     })],
-    "Avatar - Éowyn & Co.": [card(901, "Avatar - Éowyn & Co.", { set: "CC" })],
+    "Avatar - Éowyn & Co.": [card(901, "Avatar - Éowyn & Co.", {
+      set: "CC", object_type: "CARD", vanguard: true, untradable: true,
+      hand_modifier: 1, life_modifier: -2, frame_style: { id: 11, name: "VanguardAvatar" }, mtgo: {},
+    })],
+    "Nissa, Steward of Elements": [card(64010, "Nissa, Steward of Elements", {
+      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X" },
+    })],
+    "Nethroi, Apex of Death": [card(80905, "Nethroi, Apex of Death", {
+      object_type: "CARD", power_toughness: "5/5", alternate_name: "Biollante, Plant Beast Form",
+      set: "PRM", printed_set: "IKO", promo: true, frame_style: { id: 77, name: "IKOShowcaseToho" }, mtgo: {},
+    })],
+    "Invasion of Ravnica": [card(109794, "Invasion of Ravnica", {
+      object_type: "CARD", defense: "4", frame_style: { id: 137 }, mtgo: {},
+    })],
+    "Avatar - Congress": [card(32035, "Avatar - Congress", {
+      set: "CC", mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", IS_VANGUARD: "1",
+        STARTING_HAND_SIZE_CHANGE: "0", STARTING_LIFE_TOTAL_CHANGE: "0" },
+    })],
   }, relations: {} },
 };
 // Explicit shard addresses and relationships test the browser contract; Rust tests
@@ -66,6 +83,8 @@ const index = [
   ["Fire // Ice", 2, 1], ["Fire", 2, 2], ["Ice", 2, 2],
   ["Éowyn, Shieldmaiden", 3, 1], ["Treasure", 3, 4], ["Testing Bundle", 3, 8],
   ["Literal <img> example", 3, 1], ["Avatar - Éowyn & Co.", 3, 1],
+  ["Nissa, Steward of Elements", 3, 1], ["Nethroi, Apex of Death", 3, 1], ["Invasion of Ravnica", 3, 1],
+  ["Avatar - Congress", 3, 1],
 ];
 const manifest = {
   schema_version: 1, application_version: "1.2.3.4",
@@ -159,6 +178,35 @@ test("tokens and products are opt-in and remain distinct objects", async ({ page
   await expect(page.locator("#no-art")).toBeVisible();
   await chooseName(page, "Testing Bundle");
   expect((await rawObject(page)).mtgo.DIGITAL_OBJECT_TYPE_CODE_STRING).toBe("BSTR");
+});
+
+test("shows promoted fields and schema 3 statistics without rewriting source records", async ({ page }) => {
+  const field = (label) => page.locator(`#card-fields dt:text-is("${label}") + dd`);
+  await openCatalog(page);
+  await chooseName(page, "Nissa, Steward of Elements");
+  await expect(field("Loyalty")).toHaveText("X");
+  await expect(field("Frame style")).toHaveText("34");
+  expect((await rawObject(page)).mtgo.LOYALTY_STRING).toBe("X");
+
+  await chooseName(page, "Nethroi, Apex of Death");
+  await expect(field("Loyalty")).toHaveCount(0);
+  await expect(field("Object type")).toHaveText("CARD");
+  await expect(field("Power / toughness")).toHaveText("5/5");
+  await expect(field("Alternate name")).toHaveText("Biollante, Plant Beast Form");
+  await expect(field("Frame style")).toHaveText("IKOShowcaseToho (77)");
+  await expect(field("Set")).toHaveText("PRM");
+  await expect(field("Printed set")).toHaveText("IKO");
+  await expect(field("Promo")).toHaveText("Yes");
+  expect((await rawObject(page)).mtgo).toEqual({});
+
+  await chooseName(page, "Invasion of Ravnica");
+  await expect(field("Defense")).toHaveText("4");
+  await expect(field("Frame style")).toHaveText("137");
+
+  await chooseName(page, "Avatar - Congress");
+  await expect(field("Vanguard")).toHaveText("Yes");
+  await expect(field("Starting hand size change")).toHaveText("0");
+  await expect(field("Starting life total change")).toHaveText("0");
 });
 
 test("double-faced links select the resolved target and expose its return link", async ({ page }) => {
@@ -291,6 +339,7 @@ test("a removed detail bundle refreshes the manifest once and recovers the selec
     // Simulate an older cached manifest whose details a newer deployment removed.
     manifestRequests.push(new URL(route.request().url()));
     await route.fulfill({ json: { ...manifest,
+      schema_version: manifestRequests.length === 1 ? 1 : 2,
       shards: manifestRequests.length === 1 ? "data/removed-bundle/" : manifest.shards,
     } });
   });
@@ -408,6 +457,10 @@ test.describe("Vanguard gallery", () => {
     await viewer.getByRole("link", { name: "View in card browser" }).click();
     await expect(page.locator("#card-name")).toHaveText("Avatar - Éowyn & Co.");
     await expect(page.locator("#printing")).toHaveValue("901");
+    await expect(page.locator("#include-other")).not.toBeChecked();
+    await expect(page.locator('#card-fields dt:text-is("Vanguard") + dd')).toHaveText("Yes");
+    await expect(page.locator('#card-fields dt:text-is("Starting hand size change") + dd')).toHaveText("+1");
+    await expect(page.locator('#card-fields dt:text-is("Starting life total change") + dd')).toHaveText("-2");
   });
 
   test("shows all portraits together and restores focus at the end of the grid", async ({ page }) => {

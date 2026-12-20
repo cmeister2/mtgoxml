@@ -17,7 +17,9 @@ use texture::Texture;
 use ureq::ResponseExt;
 
 use super::progress::Progress;
-use super::{AnimatedAvatarsMetadata, Result, Snapshot, digest_bytes, digest_file, verify_bytes};
+use super::{
+    AnimatedAvatarsMetadata, ExportScope, Result, Snapshot, digest_bytes, digest_file, verify_bytes,
+};
 
 /// Structured managed metadata, bindings, and preview animation extraction.
 mod animation;
@@ -44,13 +46,15 @@ const MAX_CATALOG_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_AVATARS: usize = 4096;
 /// Maximum extracted or captured files included in one preserved bundle.
 const MAX_BUNDLE_FILES: usize = 16384;
+/// This assembly supplies both catalog frame names and avatar shader metadata.
+const ATTRIBUTES: &str = "Mtgo.Shared.Parser.Attributes.dll";
 /// Assemblies retaining shader programs, dispatch, configuration and resource code.
 const ASSEMBLIES: [&str; 6] = [
     "ShaderEffects.dll",
     "Core.dll",
     "WotC.MtGO.Client.Model.Core.dll",
     "WotC.MtGO.Client.Model.Data.dll",
-    "Mtgo.Shared.Parser.Attributes.dll",
+    ATTRIBUTES,
     "SharedResources.dll",
 ];
 /// Preview output dimensions; full captured source textures retain their own sizes.
@@ -232,12 +236,81 @@ fn download(agent: &ureq::Agent, url: &Url) -> Result<(Vec<u8>, Value)> {
     Ok((bytes, metadata))
 }
 
+/// Manifest-bound client sources shared by the catalog and the avatar archive.
+pub(super) struct Assemblies<'a> {
+    /// The only manifest used to select and verify assemblies for this export.
+    application: &'a Application,
+    /// Reuse the exporter's connection pool.
+    agent: &'a ureq::Agent,
+    /// Keep the exact bytes and download metadata until the archive consumes them.
+    attributes: Option<(Vec<u8>, Value)>,
+}
+
+impl<'a> Assemblies<'a> {
+    /// Start a new capture without downloading any assemblies.
+    pub(super) fn new(application: &'a Application, agent: &'a ureq::Agent) -> Self {
+        Self {
+            application,
+            agent,
+            attributes: None,
+        }
+    }
+
+    /// Resolve names only when the manifest declares the client parser assembly.
+    ///
+    /// # Errors
+    /// A declared assembly must download, match its manifest and contain the enum.
+    pub(super) fn frame_styles(&mut self, scope: ExportScope) -> Result<BTreeMap<i32, String>> {
+        let Some(resource) = self.application.resource(ATTRIBUTES) else {
+            return Ok(BTreeMap::new());
+        };
+        if resource.kind != mtgoxml::ResourceKind::Assembly {
+            return Err(format!("{ATTRIBUTES} is not an assembly").into());
+        }
+        let frames = match scope {
+            ExportScope::JsonLines => {
+                // Follow the manifest URL and integrity policy of the other catalog inputs.
+                // This mode does not require the graphics CDN's HTTPS endpoint.
+                let (_, bytes) = super::fetch(self.agent, &resource.url)?;
+                verify_bytes(ATTRIBUTES, &bytes, resource.size, &resource.hashes)?;
+                crate::frame_styles::extract(&bytes)?
+            }
+            ExportScope::WithAvatars => {
+                // Retain the archive's HTTPS capture and its original provenance.
+                let (bytes, source) = self.capture(ATTRIBUTES)?;
+                let frames = crate::frame_styles::extract(&bytes)?;
+                self.attributes = Some((bytes, source));
+                frames
+            }
+        };
+        log::info!("Read {} frame styles from {ATTRIBUTES}", frames.len());
+        Ok(frames)
+    }
+
+    /// Take the parser assembly from the catalog step or verify a fresh download.
+    fn capture(&mut self, name: &str) -> Result<(Vec<u8>, Value)> {
+        if name == ATTRIBUTES
+            && let Some(capture) = self.attributes.take()
+        {
+            return Ok(capture);
+        }
+        let resource = self
+            .application
+            .resource(name)
+            .filter(|resource| resource.kind == mtgoxml::ResourceKind::Assembly)
+            .ok_or_else(|| format!("missing client assembly: {name}"))?;
+        log::info!("Downloading client assembly {name}");
+        let (bytes, source) = download(self.agent, &resource.url)?;
+        verify_bytes(name, &bytes, resource.size, &resource.hashes)?;
+        Ok((bytes, source))
+    }
+}
+
 /// Preserve original manifest-bound assemblies and their source-like decompilation.
 fn decompile_sources(
     directory: &Path,
     bundle: &Path,
-    application: &Application,
-    agent: &ureq::Agent,
+    mut assemblies: Assemblies<'_>,
     tool: &ilspy::Extractor,
 ) -> Result<Vec<Value>> {
     let original = bundle.join("original");
@@ -247,13 +320,8 @@ fn decompile_sources(
     }
     let mut sources = Vec::new();
     for name in ASSEMBLIES {
-        // Authenticate each assembly against this export's application manifest.
-        let resource = application
-            .resource(name)
-            .ok_or_else(|| format!("missing avatar source assembly: {name}"))?;
-        log::info!("Downloading avatar source assembly {name}");
-        let (bytes, mut source) = download(agent, &resource.url)?;
-        verify_bytes(name, &bytes, resource.size, &resource.hashes)?;
+        // Preserve the verified bytes and their download metadata in the same order.
+        let (bytes, mut source) = assemblies.capture(name)?;
         fs::write(original.join(name), bytes)?;
         source["path"] = json!(format!("original/{name}"));
         source["manifest_verified"] = json!(true);
@@ -380,7 +448,7 @@ fn write_archive(destination: &Path, bundle: &Path) -> Result<()> {
 /// Generate both avatar sidecars from this export's captured dataset and manifests.
 pub(super) fn generate(
     directory: &Path,
-    application: &Application,
+    assemblies: Assemblies<'_>,
     snapshot: &Snapshot,
     avatars: &[Definition],
     artwork: &ArtworkResolver,
@@ -391,7 +459,6 @@ pub(super) fn generate(
     fs::create_dir(bundle.join("webp"))?;
     write_json(&bundle.join("avatars.json"), &avatars)?;
     let root = artwork.art_root_url();
-    let agent = super::agent();
     let extractor = ilspy::Config::load()?;
     let mut sources = Vec::new();
     let mut assets = Vec::new();
@@ -399,9 +466,9 @@ pub(super) fn generate(
     if !avatars.is_empty() {
         // Decompile resources selected and verified against this run's manifest.
         log::info!("Installing the avatar source extractor");
-        let tool = extractor.install(&staging.path, &agent)?;
+        let tool = extractor.install(&staging.path, assemblies.agent)?;
         log::info!("Installed the avatar source extractor");
-        sources = decompile_sources(directory, &bundle, application, &agent, &tool)?;
+        sources = decompile_sources(directory, &bundle, assemblies, &tool)?;
         log::info!("Capturing textures for {} avatars", avatars.len());
         assets = texture::capture_textures(&bundle, avatars, root)?;
         log::info!("Finished texture capture for {} paths", assets.len());

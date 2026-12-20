@@ -36,14 +36,14 @@ replace the repository's latest crate release. New snapshots contain:
 The exporter captures the current deployment and application manifests once per
 run and uses those same manifests throughout the export. It checks
 declared resource sizes and supported content digests for components, artwork
-configuration, auxiliary XML files, and avatar-rendering assemblies, parses the
+configuration, auxiliary XML files, and client assemblies, parses the
 components, and resolves every object before producing the export. Failed downloads,
 integrity checks, parsing, or resolution prevent publication. The workflow uses
 `softprops/action-gh-release` to stage assets in a draft and publish after every
 upload completes. An interrupted draft is retried on the next run. Published
 snapshots are retained without replacement.
 
-## JSON Lines schema version 3
+## JSON Lines schema version 4
 
 Each [JSON Lines](https://jsonlines.org/) record is one complete JSON object,
 including cards, tokens, and products, in ascending numeric ID order.
@@ -52,8 +52,8 @@ end with LF. Newlines inside strings are escaped, so each record stays on one
 physical line:
 
 ```jsonl
-{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"mtgo":{"FRAMESTYLE":"3"}}
-{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"mtgo":{"FRAMESTYLE":"3","CLONE_ID":"33914"}}
+{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","frame_style":{"id":3,"name":"Modern"},"mtgo":{}}
+{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","frame_style":{"id":3,"name":"Modern"},"mtgo":{"CLONE_ID":"33914"}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -73,15 +73,41 @@ are resolved before the library's friendly projection assigns these aliases:
 | `COLOR`, `COLOR_IDENTITY` | `colors`, `color_identity` | Arrays of `W`, `U`, `B`, `R`, `G`; `[]` for colorless |
 | `RARITY_STATUS` | `rarity` | `basic_land`, `common`, `uncommon`, `rare`, `mythic`, `token`, `bonus`, `promo`, or `play_aid` |
 | `IS_FOIL` | `foil` | Boolean; absent means false |
+| `DIGITAL_OBJECT_TYPE_CODE_STRING` | `object_type` | MTGO code such as `CARD`, `SUBC`, `TOKN`, or `TCKT` |
+| `POWERTOUGHNESS_STRING` | `power_toughness` | Printed text such as `*/1+*` |
+| `LOYALTY_STRING` | `loyalty` | Printed text such as `X` |
+| `DEFENSE_STRING` | `defense` | Printed text such as `4` |
+| `IS_PROMO` | `promo` | Optional boolean |
+| `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
+| `ALT_NAME_STRING` | `alternate_name` | Alternate display name |
+| `INTERCHANGEABLE_NAME_STRING` | `interchangeable_name` | Name of an interchangeable card |
+| `UNTRADABLE` | `untradable` | Optional boolean |
+| `IS_VANGUARD` | `vanguard` | Optional boolean for cosmetic and playable Vanguards |
+| `STARTING_HAND_SIZE_CHANGE` | `hand_modifier` | Signed integer |
+| `STARTING_LIFE_TOTAL_CHANGE` | `life_modifier` | Signed integer |
+| `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
 
-Optional fields are omitted when absent. Explicit empty text stays empty. A field
+The exporter omits absent optional fields. Explicit empty text stays empty. A field
 with an unfamiliar value or representation remains in `mtgo`, without an invented
 normalized value. Every other effective property also stays in `mtgo`, using its
-original name. This includes numeric-looking codes such as `"001"`, printed stats
-such as `"X"` or `"*/*"`, and recursive face, prototype, or dungeon groups. Raw
+original name. This includes numeric-looking codes such as `"001"`, the separate
+engine values `POWER` and `TOUGHNESS`, and nested face, prototype, or dungeon groups. Raw
 values remain strings, presence flags serialize as `true`, and groups as objects.
 Mana and rules text retain MTGO's formatting; they are not converted to Scryfall
 notation or plain Oracle text.
+
+For `promo`, `untradable`, and `vanguard`, a presence flag or a positive integer
+means true. Zero and negative integers mean false. Both starting modifiers
+preserve an explicit zero. For example, Avatar - Grinning Demon has
+`"vanguard":true`, `"hand_modifier":-1`, and `"life_modifier":-2`.
+
+The exporter reads `CardFrameStyle` from the manifest-verified
+`Mtgo.Shared.Parser.Attributes.dll` for this client version. For example,
+`"frame_style":{"id":11,"name":"VanguardAvatar"}` describes the catalog value
+before the client applies rendering overrides. The same ID can have a different
+name in another client version. If the enum lacks an ID or the manifest omits
+the assembly, the object contains only `id`. The separate `CardStyle.xml`
+catalog describes layouts and does not supply these names.
 
 `art_url` follows the client's primary artwork selection using the inherited art ID,
 effective frame style, and card properties. Some styles provide an artwork crop;
@@ -92,7 +118,7 @@ separate from art IDs. Tokens, play aids, products, and artless styles have no
 generated URL.
 Constructing a URL does not request the image or guarantee its availability.
 
-`snapshot.json` records `schema_version: 3`, source URLs and digests, the release
+`snapshot.json` records `schema_version: 4`, source URLs and digests, the release
 tag, object count, and `sets`, a dictionary of source set codes to their `age` and
 `kind`. These values retain exact spelling, empty strings, and nulls; `age` is an
 opaque source value rather than a calendar year. Records reference shared metadata
@@ -120,7 +146,7 @@ prints the first object.
 
 These two additional gzip files follow the same UTF-8, LF-terminated JSONL
 conventions. Their schema version is `snapshot.json`'s
-`client_data.schema_version`, independently of the card catalog's schema 3.
+`client_data.schema_version`, independently of the card catalog's schema 4.
 All source and generated assets appear in `SHA256SUMS`.
 
 `card-styles.jsonl.gz` contains every style in exact-name order. A resolved row
@@ -173,15 +199,14 @@ The release contains the URLs, but it does not contain the image bytes.
 
 `image_url` is an optional addition to client data schema version 1.
 Older exports omit this field. Consumers must accept its absence and ignore unknown fields.
-Card catalog schema 3 remains unchanged.
 
 ## Animated avatars schema version 1
 
 `animated-avatars.json` is an ordinary, uncompressed JSON array with one record
 per effect-bearing avatar in numeric catalog-ID order. An export without these
-avatars contains `[]`. Join records to `card-data.jsonl.gz` by `id`. The original
-card record, including `PREMIUM_EFFECT` in `mtgo` and the static `art_url`, retains
-the schema-3 format. Completion metadata and digests remain in `snapshot.json`;
+avatars contains `[]`. Join records to `card-data.jsonl.gz` by `id`. The catalog
+keeps `PREMIUM_EFFECT` in `mtgo` and the static artwork URL in `art_url`.
+Completion metadata and digests remain in `snapshot.json` and
 the preserved avatar archive includes the same `animated-avatars.json` file.
 
 Each index record has one of these statuses:
@@ -239,6 +264,14 @@ are mutable and have no version binding in the ClickOnce manifest, so their
 recorded SHA-256 digests describe the bytes observed during that export.
 
 ## Earlier snapshots
+
+Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
+`FRAMESTYLE` in the table above under their original names in `mtgo`.
+Schema 4 moves recognized values to the top level without duplicating them.
+For example, read `frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
+The browser and avatar commands accept both schemas. A fresh export from a
+schema 3 capture writes schema 4. The first comparison across this change can
+report updates to every catalog record even if the source data stays the same.
 
 Schema version 2 used the same JSONL filename, with records containing `id`, a
 repeated source `set` object, and the original property map in `fields`. Schema
@@ -342,7 +375,7 @@ The `diff` command writes the patch to the specified file and prints counts as J
 The template receives that summary as `comparison` when you pass `--comparison`.
 
 The patch compares catalog and store image records by ID and card styles by name.
-It uses the decompressed JSON Lines files for catalog schema 2 or 3.
+It uses the decompressed JSON Lines files for catalog schemas 2, 3, and 4.
 If a schema changes, the diff can report updates due to the new layout.
 The patch also covers snapshot metadata and available UTF-8 source files.
 To apply it, decompress the JSON Lines files in a copy of the baseline first.
