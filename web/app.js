@@ -326,6 +326,7 @@ function renderCard(record) {
     ["Alternate name", record.alternate_name ?? mtgo.ALT_NAME_STRING],
     ["Interchangeable name", record.interchangeable_name ?? mtgo.INTERCHANGEABLE_NAME_STRING],
     ["Promo", flagLabel(record.promo ?? mtgo.IS_PROMO)],
+    ["Promo label", (record.promo_label ?? mtgo.PROMO_LABEL_STRING) || undefined],
     ["Untradable", flagLabel(record.untradable ?? mtgo.UNTRADABLE)],
     ["Starting hand size change", modifierLabel(record.hand_modifier ?? legacyInteger(mtgo.STARTING_HAND_SIZE_CHANGE))],
     ["Starting life total change", modifierLabel(record.life_modifier ?? legacyInteger(mtgo.STARTING_LIFE_TOTAL_CHANGE))],

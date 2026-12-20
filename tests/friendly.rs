@@ -655,3 +655,26 @@ fn serializes_colorless_and_absent_indicators_distinctly() {
             .is_none()
     );
 }
+
+/// Captured by the Consulate carries a story label without an IS_PROMO flag.
+#[cfg(feature = "serde")]
+#[test]
+fn promo_labels_preserve_text_independently_of_promo_status() {
+    let card = project(r#"<PROMO_LABEL_STRING value="Story Spotlight 2/5"/>"#).unwrap();
+    assert!(card.promo.is_none());
+    assert!(card.mtgo.is_empty());
+    assert_eq!(
+        serde_json::to_value(card).unwrap()["promo_label"],
+        "Story Spotlight 2/5"
+    );
+
+    let empty = project(r#"<IS_PROMO/><PROMO_LABEL_STRING value=""/>"#).unwrap();
+    assert_eq!(empty.promo, Some(true));
+    assert_eq!(empty.promo_label.as_deref(), Some(""));
+    let missing = serde_json::to_value(project("").unwrap()).unwrap();
+    assert!(missing.get("promo_label").is_none());
+
+    let malformed = project("<PROMO_LABEL_STRING/>").unwrap();
+    assert!(malformed.promo_label.is_none());
+    assert_eq!(malformed.mtgo["PROMO_LABEL_STRING"], FriendlyValue::Flag);
+}

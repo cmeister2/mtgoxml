@@ -79,6 +79,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `LOYALTY_STRING` | `loyalty` | Printed text such as `X` |
 | `DEFENSE_STRING` | `defense` | Printed text such as `4` |
 | `IS_PROMO` | `promo` | Optional boolean |
+| `PROMO_LABEL_STRING` | `promo_label` | Original label text, including an explicit empty string |
 | `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
 | `COMPONENT_NAME_STRING`, `COMPONENT_VERSION_STRING` | `component` | Object with string `name` and optional string `version` |
 | `ALT_NAME_STRING` | `alternate_name` | Alternate display name |
@@ -131,6 +132,9 @@ For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers
 preserve an explicit zero. For example, Avatar - Grinning Demon has
 `"types":["Vanguard"]`, `"hand_modifier":-1`, and `"life_modifier":-2`.
+
+The `promo_label` field is independent of `promo`. For example, Captured by the
+Consulate (61629) has `"promo_label":"Story Spotlight 2/5"` and no `promo` flag.
 
 Pooling Venom (26586) has `"component":{"name":"Main Set","version":"001"}`.
 The exporter preserves leading zeros and omits `version` when absent.

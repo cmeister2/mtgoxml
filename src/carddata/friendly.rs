@@ -290,6 +290,9 @@ pub struct FriendlyObject {
     /// `IS_PROMO`, true for a presence flag or a positive integer.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub promo: Option<bool>,
+    /// `PROMO_LABEL_STRING` as supplied by the client, independent of `IS_PROMO`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub promo_label: Option<String>,
     /// `PRINTEDCARDSET_STRING`, the set code printed on the card.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub printed_set: Option<String>,
@@ -372,6 +375,7 @@ impl ResolvedObject<'_> {
         let loyalty = take_text(&mut mtgo, "LOYALTY_STRING");
         let defense = take_text(&mut mtgo, "DEFENSE_STRING");
         let promo = take_integer_flag(&mut mtgo, "IS_PROMO");
+        let promo_label = take_text(&mut mtgo, "PROMO_LABEL_STRING");
         let printed_set = take_text(&mut mtgo, "PRINTEDCARDSET_STRING");
         let component = take_text(&mut mtgo, "COMPONENT_NAME_STRING").map(|name| Component {
             name,
@@ -419,6 +423,7 @@ impl ResolvedObject<'_> {
             loyalty,
             defense,
             promo,
+            promo_label,
             printed_set,
             component,
             alternate_name,
