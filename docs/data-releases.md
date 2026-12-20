@@ -86,6 +86,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `STARTING_LIFE_TOTAL_CHANGE` | `life_modifier` | Signed integer |
 | `IS_BASICLAND`, `IS_LEGENDARY`, `HAS_SNOW_TYPE`, `IS_ENCHANT_WORLD` | `supertypes` | Basic, Legendary, Snow, World in that order |
 | Card type flags | `types` | Ordered array of Magic card types |
+| Numbered subtype strings | `subtypes` | Ordered array of display names |
 | `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -107,6 +108,15 @@ stays in `mtgo`. Products and other objects without enabled types omit `types`.
 The same flag rules apply to `supertypes`. Snow-Covered Forest (5927) has
 `["Basic","Snow"]` and Dark Depths (24583) has `["Legendary","Snow"]`. Both
 have `"types":["Land"]`. The exporter omits empty `supertypes` arrays.
+
+The `subtypes` array reads the `ARTIFACT_TYPE_STRING`, `LAND_TYPE_STRING`,
+`CREATURE_TYPE_STRING`, `PLANESWALKER_TYPE_STRING`, `SPELL_TYPE_STRING`,
+`BATTLE_TYPE_STRING`, and `SUBTYPE_STRING` families in that order. Kindred objects
+put the creature family first. For example, Cloak and Dagger (29022) has
+`["Rogue","Equipment"]`. Within each family the exporter reads suffix `0` first,
+then `0_1`, `0_2` and so on in numeric order. It skips gaps and omits the array
+if no names exist. Empty text, unfamiliar groups and identifiers such as
+`CREATURE_TYPEID0_1` stay in `mtgo`.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers
