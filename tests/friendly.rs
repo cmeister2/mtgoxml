@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
-    CardDataFile, CardDatabase, Color, Error, FrameStyle, FriendlyObject, FriendlyValue, Rarity,
+    CardDataFile, CardDatabase, CardType, Color, Error, FrameStyle, FriendlyObject, FriendlyValue,
+    Rarity,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -177,7 +178,7 @@ fn promotes_catalog_and_printed_fields_without_guessing_frame_names() {
     );
     assert_eq!(object.promo, Some(true));
     assert_eq!(object.untradable, Some(true));
-    assert_eq!(object.vanguard, Some(false));
+    assert!(object.types.is_empty());
     assert_eq!(object.life_modifier, None);
     assert!(object.mtgo.is_empty());
 }
@@ -193,7 +194,11 @@ fn keeps_unrecognized_flags_modifiers_and_frame_values() {
     .unwrap();
     assert_eq!(object.promo, None);
     assert_eq!(object.untradable, None);
-    assert_eq!(object.vanguard, None);
+    assert!(object.types.is_empty());
+    assert_eq!(
+        object.mtgo["IS_VANGUARD"],
+        FriendlyValue::Text("true".into())
+    );
     assert_eq!(object.frame_style, None);
     assert_eq!(object.hand_modifier, None);
     assert_eq!(object.life_modifier, None);
@@ -351,7 +356,7 @@ fn serialization_preserves_option_and_source_value_forms() {
 /// A zero adjustment and an absent adjustment have distinct JSON encodings.
 #[cfg(feature = "serde")]
 #[test]
-fn serializes_vanguard_fields_and_optional_frame_names() {
+fn serializes_vanguard_as_a_card_type_with_optional_frame_name() {
     let mut object = project(
         r#"<IS_VANGUARD value=" 2 "/><FRAMESTYLE value="11"/>
         <STARTING_HAND_SIZE_CHANGE value="-1"/><STARTING_LIFE_TOTAL_CHANGE value="0"/>"#,
@@ -362,7 +367,7 @@ fn serializes_vanguard_fields_and_optional_frame_names() {
         json,
         serde_json::json!({
             "id": 1, "set": "SOURCE", "foil": false, "mtgo": {},
-            "vanguard": true, "hand_modifier": -1, "life_modifier": 0,
+            "types": ["Vanguard"], "hand_modifier": -1, "life_modifier": 0,
             "frame_style": {"id": 11}
         })
     );
@@ -372,5 +377,52 @@ fn serializes_vanguard_fields_and_optional_frame_names() {
     assert_eq!(
         serde_json::from_value::<FriendlyObject>(json).unwrap(),
         object
+    );
+}
+
+/// MTGO's token flag and object code are independent of Magic types.
+#[test]
+fn card_types_use_effective_flags_in_display_order() {
+    let wall = project(r#"<IS_CREATURE value="1"/><IS_TOKEN/><IS_ARTIFACT/>"#).unwrap();
+    assert_eq!(wall.types, [CardType::Artifact, CardType::Creature]);
+    assert_eq!(
+        wall.mtgo,
+        BTreeMap::from([("IS_TOKEN".into(), FriendlyValue::Flag)])
+    );
+    assert_eq!(project("<INSTANT/>").unwrap().types, [CardType::Instant]);
+    assert_eq!(
+        project("<SORCERY/><IS_KINDRED/>").unwrap().types,
+        [CardType::Kindred, CardType::Sorcery]
+    );
+    let product = project(
+        r#"<DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/>
+        <IS_CREATURE value="0"/><IS_LAND value="unknown"/><IS_FUTURE/>"#,
+    )
+    .unwrap();
+    assert!(product.types.is_empty());
+    assert!(!product.mtgo.contains_key("IS_CREATURE"));
+    assert_eq!(
+        product.mtgo["IS_LAND"],
+        FriendlyValue::Text("unknown".into())
+    );
+    assert_eq!(product.mtgo["IS_FUTURE"], FriendlyValue::Flag);
+}
+
+/// Older snapshots and untyped products need no types array.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_magic_types_only_when_present() {
+    let wall = project("<IS_CREATURE/><IS_ARTIFACT/>").unwrap();
+    assert_eq!(
+        serde_json::to_value(wall).unwrap()["types"],
+        serde_json::json!(["Artifact", "Creature"])
+    );
+    let json = serde_json::to_value(project("<IS_BOOSTER/>").unwrap()).unwrap();
+    assert!(json.get("types").is_none());
+    assert!(
+        serde_json::from_value::<FriendlyObject>(json)
+            .unwrap()
+            .types
+            .is_empty()
     );
 }

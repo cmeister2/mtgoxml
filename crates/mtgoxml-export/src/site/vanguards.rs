@@ -60,9 +60,12 @@ pub(super) fn build(
 ) -> Result<()> {
     let mut vanguards = Vec::new();
     for (&id, record) in records {
-        // Avoid deserializing unrelated records. The library interprets the flag.
+        // Only deserialize Vanguard records and candidates with a raw MTGO flag.
         let fields = &record["mtgo"];
-        if record.get("vanguard").is_none() && fields.get("IS_VANGUARD").is_none() {
+        let vanguard = record["types"]
+            .as_array()
+            .is_some_and(|types| types.iter().any(|kind| kind == "Vanguard"));
+        if !vanguard && fields.get("IS_VANGUARD").is_none() {
             continue;
         }
         let card = FriendlyObject::deserialize(record)?;

@@ -9,7 +9,8 @@ original record, including unmodified text and properties.
 ## Vanguard gallery
 
 The [Vanguard gallery](https://cmeister2.github.io/mtgoxml/vanguards/) lists
-every object with an effective `IS_VANGUARD` value of 1 or more, across all sets.
+every object with `Vanguard` in its `types` array, across all sets.
+For schema 3 snapshots, it reads the original `mtgo.IS_VANGUARD` flag.
 All portraits appear on one scrollable page. Search by name, artist, or catalog ID.
 **With rules** and **Cosmetic** separate entries with rules text from those
 without it. **Animated** shows avatars with a premium effect, even if the

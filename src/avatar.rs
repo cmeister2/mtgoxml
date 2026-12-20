@@ -1,7 +1,7 @@
 //! Avatar metadata and the client's regular, mini, and shader texture locations.
 
 use crate::carddata::{
-    CatalogId, Error, FriendlyObject, FriendlyValue, ResolvedObject, ResolvedValue,
+    CardType, CatalogId, Error, FriendlyObject, FriendlyValue, ResolvedObject, ResolvedValue,
 };
 
 /// Client fields needed to identify an avatar and locate its artwork.
@@ -50,8 +50,8 @@ impl Avatar {
 
     /// Read the same avatar fields from an owned friendly projection.
     ///
-    /// The reader uses `vanguard` and `art_id` when present. It also accepts
-    /// `IS_VANGUARD` in older datasets and reports malformed values in `mtgo`.
+    /// The reader recognizes [`CardType::Vanguard`] and the schema 3 `IS_VANGUARD`
+    /// flag. It reports malformed values in `mtgo`.
     ///
     /// # Errors
     /// Returns the same invalid-value errors as [`Self::from_object`].
@@ -71,10 +71,11 @@ impl Avatar {
 
     /// Adapt owned fields once for either the general or animated-only projection.
     fn read_friendly(object: &FriendlyObject, animated_only: bool) -> Result<Option<Self>, Error> {
-        let flag = object
-            .vanguard
-            .map(|value| Field::Number(u64::from(value)))
-            .or_else(|| object.mtgo.get("IS_VANGUARD").map(Field::from_friendly));
+        let flag = if object.types.contains(&CardType::Vanguard) {
+            Some(Field::Flag)
+        } else {
+            object.mtgo.get("IS_VANGUARD").map(Field::from_friendly)
+        };
         let art_id = object
             .art_id
             .map(Field::Number)
