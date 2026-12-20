@@ -378,7 +378,10 @@ function renderRelations(record) {
     ["Other face", relations.other_face], ["Parent card", relations.parent],
     ["Other half", relations.other_half],
     ...(relations.split_faces || []).map((target) => ["Half", target]),
-  ].filter(([, target]) => target);
+    // Every meld record names all three sides, including its own ordinary printing.
+    ["Meld result", relations.meld_result],
+    ["Meld component A", relations.meld_a], ["Meld component B", relations.meld_b],
+  ].filter(([, target]) => target && target.id !== record.id);
   elements["related-links"].replaceChildren();
   for (const [label, target] of entries) {
     // Fragments also work as standalone shared links on a project Pages site.

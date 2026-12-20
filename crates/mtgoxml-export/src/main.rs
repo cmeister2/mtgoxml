@@ -10,7 +10,7 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use clickonce::{Hash, Manifest, verify};
 use flate2::{Compression, GzBuilder};
-use mtgoxml::carddata::{CardDataFile, SetMetadata};
+use mtgoxml::carddata::{CardDataFile, RelationshipIndex, SetMetadata};
 use mtgoxml::{
     Application, ArtworkResolver, CardDatabase, Deployment, LIVE_DEPLOYMENT_URL, ResourceKind, Url,
 };
@@ -640,12 +640,13 @@ fn write_database(
         .mtime(0)
         .operating_system(255)
         .write(writer, Compression::new(6));
+    let relationships = RelationshipIndex::from_database(database)?;
     let mut progress = Progress::new("Writing card-data.jsonl.gz", database.len());
     for object in database.objects() {
         // Resolve and serialize one object at a time in stable numeric ID order.
         let object = object?;
         progress.set_message(object.name().unwrap_or("(unnamed object)"));
-        let mut friendly = object.friendly()?;
+        let mut friendly = object.friendly_with_relationships(&relationships)?;
         if let Some(frame) = &mut friendly.frame_style {
             frame.name = frames.get(&frame.id).cloned();
         }
@@ -1284,8 +1285,8 @@ mod tests {
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><OTHER_FACE value="50"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
         database.validate().unwrap();
         let mut first = Vec::new();
@@ -1338,6 +1339,12 @@ mod tests {
             serde_json::json!({"id":263, "name":"TRKLCARSShowcase"})
         );
         assert_eq!(objects[4]["frame_style"], serde_json::json!({"id":9999}));
+        assert_eq!(
+            objects[3]["relationships"],
+            serde_json::json!({"other_face":5})
+        );
+        assert_eq!(objects[3]["mtgo"]["OTHER_FACE"], "50");
+        assert!(objects[4].get("relationships").is_none());
         assert_eq!(objects[2]["name"], "Art card");
         assert_eq!(objects[2]["art_id"], 1982);
         assert_eq!(

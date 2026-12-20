@@ -146,6 +146,34 @@ including inherited art IDs and avatar/Vanguard image locations, without
 downloading images. Enable `http` to use `Client::load_artwork` to fetch that
 configuration separately from card data.
 
+## Links between objects
+
+Build a [`RelationshipIndex`] once per database. For each object, call
+[`ResolvedObject::friendly_with_relationships`] to include links in its friendly
+view, or [`RelationshipIndex::resolve`] for the links alone. The ordinary
+[`ResolvedObject::friendly`] method leaves the links empty.
+
+```rust
+use mtgoxml::{CardDatabase, carddata::{Error, RelationshipIndex}};
+
+fn show_faces(database: &CardDatabase) -> Result<(), Error> {
+    let index = RelationshipIndex::from_database(database)?;
+    for object in database.objects() {
+        let card = object?.friendly_with_relationships(&index)?;
+        if let Some(other) = card.relationships.other_face {
+            println!("{} links to {other}", card.id);
+        }
+    }
+    Ok(())
+}
+```
+
+All targets in [`Relationships`] are catalog IDs. A partial database must
+include the clone bases and lookup tables for the objects it loads. It can omit
+link targets. The index skips missing targets, malformed references, and
+ambiguous textures. The original references stay in `mtgo`. Rebuild the index
+after you add more records.
+
 ## Parsing limits and provenance
 
 Byte input accepts UTF-8 with an optional BOM. `ParseOptions` defaults to 16 MiB

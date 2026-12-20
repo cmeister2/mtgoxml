@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::read::MultiGzDecoder;
-use serde::Serialize;
+use mtgoxml::carddata::{RelationshipIndex, Relationships};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -56,7 +57,7 @@ struct Shard {
     /// A name's complete records remain together and preserve every source field.
     objects: BTreeMap<String, Vec<Value>>,
     /// Links use explicit namespaces while original source properties stay intact.
-    relations: BTreeMap<String, Relationships>,
+    relations: BTreeMap<String, Relationships<Link>>,
 }
 
 /// A resolved target can be loaded without an additional global ID index.
@@ -68,33 +69,6 @@ struct Link {
     name: String,
     /// First SHA-256 byte of the target's UTF-8 exact name.
     shard: u8,
-}
-
-/// Known cross-object relationships resolved without modifying source records.
-#[derive(Default, Serialize)]
-struct Relationships {
-    /// Another face, looked up through the texture-number namespace.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    other_face: Option<Link>,
-    /// Split-card components, in their declared left-to-right order.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    split_faces: Vec<Link>,
-    /// Whole split card containing this component.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    parent: Option<Link>,
-    /// The companion component of a split card.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    other_half: Option<Link>,
-}
-
-impl Relationships {
-    /// Omit empty link maps rather than repeating empty objects for ordinary cards.
-    fn is_empty(&self) -> bool {
-        self.other_face.is_none()
-            && self.split_faces.is_empty()
-            && self.parent.is_none()
-            && self.other_half.is_none()
-    }
 }
 
 /// Stable entry point that pins every browser request to one generated bundle.
@@ -424,12 +398,12 @@ fn kind_mask(record: &Value) -> u8 {
 
 /// Resolve relationships before moving original records into their final shards.
 fn partition(records: BTreeMap<u64, Value>) -> Result<(Vec<IndexEntry>, Vec<Shard>)> {
-    let mut textures = BTreeMap::new();
+    let mut targets = RelationshipIndex::default();
     for (&id, record) in &records {
-        // Texture numbers occupy a separate namespace from catalog IDs.
-        if let Some(texture) = reference(record, id, "CARDTEXTURE_NUMBER")?
-            && let Some(previous) = textures.insert(texture, id)
-        {
+        // A complete browser bundle requires unambiguous texture numbers.
+        let texture = reference(record, id, "CARDTEXTURE_NUMBER")?;
+        let duplicate = targets.insert(id, texture);
+        if let (Some(texture), Some(previous)) = (texture, duplicate) {
             return Err(
                 format!("ambiguous texture {texture}: catalog IDs {previous} and {id}").into(),
             );
@@ -437,30 +411,15 @@ fn partition(records: BTreeMap<u64, Value>) -> Result<(Vec<IndexEntry>, Vec<Shar
     }
     let mut relations = BTreeMap::new();
     for (&id, record) in &records {
-        // Source-specific namespaces prevent a coincidental numeric ID match winning.
-        let mut resolved = Relationships::default();
-        if let Some(texture) = reference(record, id, "OTHER_FACE")? {
-            let target = textures
-                .get(&texture)
-                .ok_or_else(|| format!("object {id} has missing OTHER_FACE texture {texture}"))?;
-            resolved.other_face = Some(link(&records, *target, id, "OTHER_FACE")?);
-        }
-        for field in ["SPLITCARD0", "SPLITCARD0_1"] {
-            // The source ordering records the split card's first and second components.
-            if let Some(target) = reference(record, id, field)? {
-                resolved
-                    .split_faces
-                    .push(link(&records, target, id, field)?);
-            }
-        }
-        if let Some(target) = reference(record, id, "SPLITCARD_PARENTCARD")? {
-            resolved.parent = Some(link(&records, target, id, "SPLITCARD_PARENTCARD")?);
-        }
-        if let Some(target) = reference(record, id, "SPLITCARD_OTHERCARD")? {
-            resolved.other_half = Some(link(&records, target, id, "SPLITCARD_OTHERCARD")?);
+        // Earlier snapshots only have source properties. Check newer exports against them.
+        let resolved = targets.resolve_strict(id, |field| reference(record, id, field))?;
+        if let Some(exported) = record.get("relationships")
+            && Relationships::deserialize(exported)? != resolved
+        {
+            return Err(format!("object {id} has inconsistent relationships").into());
         }
         if !resolved.is_empty() {
-            relations.insert(id, resolved);
+            relations.insert(id, resolved.try_map(|target| link(&records, target))?);
         }
     }
     let mut names: BTreeMap<String, u8> = BTreeMap::new();
@@ -500,10 +459,10 @@ fn reference(record: &Value, id: u64, field: &str) -> Result<Option<u64>> {
 }
 
 /// Resolve one catalog-ID reference and include its exact name and target shard.
-fn link(records: &BTreeMap<u64, Value>, target: u64, id: u64, field: &str) -> Result<Link> {
+fn link(records: &BTreeMap<u64, Value>, target: u64) -> Result<Link> {
     let record = records
         .get(&target)
-        .ok_or_else(|| format!("object {id} has missing {field} catalog ID {target}"))?;
+        .ok_or_else(|| format!("missing target catalog ID {target}"))?;
     let name = exact_name(record, target)?.to_owned();
     Ok(Link {
         id: target,
@@ -1541,6 +1500,65 @@ mod tests {
         let half = output_shard(&output, &manifest, "Fire");
         assert_eq!(half["relations"]["4"]["parent"]["id"], 3);
         assert_eq!(half["relations"]["4"]["other_half"]["id"], 5);
+    }
+
+    /// Brisela's three meld textures identify ordinary printings even on her foil record.
+    #[test]
+    fn meld_links_agree_with_exported_ids_and_legacy_source_properties() {
+        let directory = TestDirectory::new();
+        let records = [
+            (61096, "Brisela", 122192),
+            (61097, "Brisela", 122195),
+            (61098, "Bruna", 122196),
+            (61100, "Gisela", 122200),
+        ]
+        .map(|(id, name, texture)| {
+            let mut card = record(id, name, "CARD", texture);
+            card["mtgo"]["MELDED_SIDE"] = json!("122192");
+            card["mtgo"]["MELD_A_SIDE"] = json!("122200");
+            card["mtgo"]["MELD_B_SIDE"] = json!("122196");
+            if id == 61097 {
+                card["foil"] = json!(true);
+                card["mtgo"]["CLONE_ID"] = json!("61096");
+                card["relationships"] = json!({"meld_result":61096,"meld_a":61100,"meld_b":61098});
+            }
+            card
+        });
+        let input = directory.capture(&records);
+        let output = directory.path.join("site");
+        build(&input, &output).unwrap();
+        let manifest = json_file(&output.join("data/current.json"));
+        for card in records {
+            // The browser adds shard addresses without changing any original references.
+            let name = card["name"].as_str().unwrap();
+            let shard = output_shard(&output, &manifest, name);
+            let links = &shard["relations"][card["id"].to_string()];
+            assert_eq!(links["meld_result"]["id"], 61096);
+            assert_eq!(links["meld_a"]["id"], 61100);
+            assert_eq!(links["meld_b"]["id"], 61098);
+            assert!(shard["objects"][name].as_array().unwrap().contains(&card));
+        }
+    }
+
+    /// A precomputed link must not override a different or malformed source reference.
+    #[test]
+    fn rejects_inconsistent_or_invalid_relationships() {
+        for (source, error) in [
+            (json!("20"), "inconsistent relationships"),
+            (json!("+20"), "invalid OTHER_FACE"),
+            (json!(20), "invalid OTHER_FACE"),
+        ] {
+            // Keep both IDs present so a disagreement cannot hide behind a missing target.
+            let mut front = record(1, "Front", "CARD", 10);
+            front["mtgo"]["OTHER_FACE"] = source;
+            front["relationships"] = json!({"other_face":1});
+            let directory = TestDirectory::new();
+            let input = directory.capture(&[front, record(2, "Back", "CARD", 20)]);
+            let message = build(&input, &directory.path.join("site"))
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains(error), "{message}");
+        }
     }
 
     /// Checksum failures happen before publishing even when a completed output is requested.
