@@ -310,6 +310,7 @@ function renderCard(record) {
     ["Object type", objectType(record)],
   ];
   const optional = [
+    ["Color indicator", record.color_indicator],
     ["Supertypes", record.supertypes?.join(" ")],
     ["Card types", types?.join(" ")],
     ["Subtypes", record.subtypes?.join(" ")],
@@ -325,7 +326,7 @@ function renderCard(record) {
     ["Starting hand size change", modifierLabel(record.hand_modifier ?? legacyInteger(mtgo.STARTING_HAND_SIZE_CHANGE))],
     ["Starting life total change", modifierLabel(record.life_modifier ?? legacyInteger(mtgo.STARTING_LIFE_TOTAL_CHANGE))],
   ];
-  fields.push(...optional.filter(([, value]) => typeof value === "string" || typeof value === "number"));
+  fields.push(...optional.filter(([, value]) => typeof value === "string" || typeof value === "number" || Array.isArray(value)));
   elements["card-fields"].replaceChildren();
   for (const [label, value] of fields) {
     // Explicit elements keep nested or unusual source values out of HTML parsing.

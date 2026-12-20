@@ -27,7 +27,7 @@ const shards = {
     "Delver of Secrets": [card(201, "Delver of Secrets", {
       rules_text: "Choose one @-\\n** Add {U}.\\n** Pay {#wb-} or {#bp-#bp-}. @i({p} is snow mana.)@i\\n{P} {PP} {Q} {TK} {a}",
     })],
-    "Insectile Aberration": [card(202, "Insectile Aberration")],
+    "Insectile Aberration": [card(202, "Insectile Aberration", { color_indicator: ["U"] })],
   }, relations: {
     "201": { other_face: { id: 202, name: "Insectile Aberration", shard: 1 } },
     "202": { other_face: { id: 201, name: "Delver of Secrets", shard: 1 } },
@@ -219,6 +219,7 @@ test("double-faced links select the resolved target and expose its return link",
   await chooseName(page, "Delver of Secrets");
   await page.locator("#related-links").getByRole("link", { name: /Insectile Aberration/ }).click();
   await expect(page.locator("#card-name")).toHaveText("Insectile Aberration");
+  await expect(page.locator('#card-fields dt:text-is("Color indicator") + dd')).toHaveText("U");
   expect((await rawObject(page)).id).toBe(202);
   await expect(page.locator("#related-links").getByRole("link", { name: /Delver of Secrets/ })).toBeVisible();
 });

@@ -116,6 +116,10 @@ Printed statistics (`power_toughness`, `loyalty`, and `defense`) preserve text
 such as `*/1+*` and `X`. The fields `printed_set`, `alternate_name`, and
 `interchangeable_name` keep the printing details separate from `set` and `name`.
 
+The optional `color_indicator` list records only the printed `COLOR_INDICATOR`.
+An explicit colorless indicator gives an empty list. An absent or unrecognized
+indicator gives `None`, even when `colors` or `color_identity` is present.
+
 The optional `promo` and `untradable` flags accept a presence flag
 or a signed integer. A presence flag or a positive integer means true.
 An absent flag stays absent. The signed `hand_modifier` and `life_modifier`
