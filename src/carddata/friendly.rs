@@ -207,6 +207,9 @@ pub struct FriendlyObject {
     /// An unsigned decimal `ARTID`, independent of catalog and texture IDs.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub art_id: Option<u64>,
+    /// The object's `CARDTEXTURE_NUMBER`, used by face and meld references.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub texture_id: Option<u64>,
     /// An optional artwork URL, initially absent until a caller resolves it.
     ///
     /// [`ResolvedObject::friendly`] performs no network requests or artwork discovery.
@@ -343,6 +346,7 @@ impl ResolvedObject<'_> {
         let flavor_text = take_text(&mut mtgo, "FLAVORTEXT_STRING");
         let mana_cost = take_text(&mut mtgo, "MANA_COST_STRING");
         let art_id = take_parsed(&mut mtgo, "ARTID", parse_unsigned);
+        let texture_id = take_parsed(&mut mtgo, "CARDTEXTURE_NUMBER", parse_unsigned);
         let collector_number = take_text(&mut mtgo, "COLLECTOR_INFO_STRING");
         let mana_value = take_parsed(&mut mtgo, "CONVERTED_MANA_COST", parse_unsigned);
         let colors = take_parsed(&mut mtgo, "COLOR", parse_colors);
@@ -378,6 +382,7 @@ impl ResolvedObject<'_> {
             flavor_text,
             mana_cost,
             art_id,
+            texture_id,
             art_url: None,
             set,
             source_set,

@@ -64,6 +64,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `CARDNAME_STRING` | `name` | Display name |
 | `ARTIST_NAME_STRING` | `artist` | Artist text |
 | `ARTID` | `art_id` | Unsigned integer |
+| `CARDTEXTURE_NUMBER` | `texture_id` | Unsigned integer that identifies this object for texture references |
 | `REAL_ORACLETEXT_STRING` | `rules_text` | Original MTGO text |
 | `FLAVORTEXT_STRING` | `flavor_text` | Original MTGO text |
 | `MANA_COST_STRING` | `mana_cost` | Original MTGO mana notation |
@@ -143,7 +144,9 @@ effective frame style, and card properties. Some styles provide an artwork crop;
 others include a frame. Avatars and playable Vanguard cards use the configured
 avatar directory with an `_avatar.jpg` suffix. Missing or zero avatar art IDs
 fall back to the object's catalog ID and `c_avatar.jpg`. Texture IDs remain
-separate from art IDs. Tokens, play aids, products, and artless styles have no
+separate from art IDs. For example, both Mystical Tutor printings above use
+art ID 1982. Their texture IDs are 67828 and 67831.
+Tokens, play aids, products, and artless styles have no
 generated URL.
 Constructing a URL does not request the image or guarantee its availability.
 
@@ -180,13 +183,13 @@ omits `relationships` if no link resolves.
 
 | Field | Source in `mtgo` | How to find the target |
 | --- | --- | --- |
-| `other_face` | `OTHER_FACE` | Match `CARDTEXTURE_NUMBER` |
+| `other_face` | `OTHER_FACE` | Match the target’s `texture_id` |
 | `split_faces` | `SPLITCARD0`, `SPLITCARD0_1` | Collect catalog IDs in source order |
 | `parent` | `SPLITCARD_PARENTCARD` | Use the catalog ID |
 | `other_half` | `SPLITCARD_OTHERCARD` | Use the catalog ID |
-| `meld_result` | `MELDED_SIDE` | Match `CARDTEXTURE_NUMBER` |
-| `meld_a` | `MELD_A_SIDE` | Match `CARDTEXTURE_NUMBER` |
-| `meld_b` | `MELD_B_SIDE` | Match `CARDTEXTURE_NUMBER` |
+| `meld_result` | `MELDED_SIDE` | Match the target’s `texture_id` |
+| `meld_a` | `MELD_A_SIDE` | Match the target’s `texture_id` |
+| `meld_b` | `MELD_B_SIDE` | Match the target’s `texture_id` |
 
 For example, Ludevic's Test Subject (42336) references texture 84668, so its
 `other_face` is 42334. Stand // Deliver (15023) has `"split_faces":[14947,14949]`.
@@ -322,7 +325,7 @@ recorded SHA-256 digests describe the bytes observed during that export.
 
 ## Earlier snapshots
 
-For schema 3 files, use the
+For schema 3 files, use `mtgo.CARDTEXTURE_NUMBER` for `texture_id` and the
 [source mapping](#links-between-objects) to resolve links from `mtgo`. The
 browser does this automatically. It requires unique textures and a complete
 set of targets. If a record includes `relationships`, the browser also compares

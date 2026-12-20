@@ -125,12 +125,14 @@ fn unfamiliar_alias_values_and_forms_remain_in_mtgo() {
 fn numeric_aliases_reject_other_syntax_without_coercing_unmapped_fields() {
     for value in ["", "+1", "-1", "1.5", " 1", "18446744073709551616"] {
         let object = project(&format!(
-            r#"<ARTID value="{value}"/><CONVERTED_MANA_COST value="{value}"/>"#
+            r#"<ARTID value="{value}"/><CARDTEXTURE_NUMBER value="{value}"/>
+            <CONVERTED_MANA_COST value="{value}"/>"#
         ))
         .unwrap();
         assert!(object.art_id.is_none(), "{value}");
+        assert!(object.texture_id.is_none(), "{value}");
         assert!(object.mana_value.is_none(), "{value}");
-        for name in ["ARTID", "CONVERTED_MANA_COST"] {
+        for name in ["ARTID", "CARDTEXTURE_NUMBER", "CONVERTED_MANA_COST"] {
             assert_eq!(object.mtgo[name], FriendlyValue::Text(value.into()));
         }
     }

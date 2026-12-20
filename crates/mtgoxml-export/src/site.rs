@@ -401,7 +401,14 @@ fn partition(records: BTreeMap<u64, Value>) -> Result<(Vec<IndexEntry>, Vec<Shar
     let mut targets = RelationshipIndex::default();
     for (&id, record) in &records {
         // A complete browser bundle requires unambiguous texture numbers.
-        let texture = reference(record, id, "CARDTEXTURE_NUMBER")?;
+        let texture = match record.get("texture_id") {
+            Some(value) => Some(
+                value
+                    .as_u64()
+                    .ok_or_else(|| format!("object {id} has invalid texture_id"))?,
+            ),
+            None => reference(record, id, "CARDTEXTURE_NUMBER")?,
+        };
         let duplicate = targets.insert(id, texture);
         if let (Some(texture), Some(previous)) = (texture, duplicate) {
             return Err(
@@ -1468,6 +1475,11 @@ mod tests {
         let mut front = record(1, "Front", "CARD", 10);
         front["mtgo"]["OTHER_FACE"] = json!("20");
         let mut back = record(2, "Back", "CARD", 20);
+        back["mtgo"]
+            .as_object_mut()
+            .unwrap()
+            .remove("CARDTEXTURE_NUMBER");
+        back["texture_id"] = json!(20);
         back["mtgo"]["OTHER_FACE"] = json!("10");
         let mut parent = record(3, "Fire // Ice", "CARD", 30);
         parent["mtgo"]["SPLITCARD0"] = json!("4");
@@ -1494,6 +1506,8 @@ mod tests {
             front["relations"]["1"]["other_face"]["shard"],
             shard_number("Back")
         );
+        let back = output_shard(&output, &manifest, "Back");
+        assert_eq!(back["relations"]["2"]["other_face"]["id"], 1);
         let parent = output_shard(&output, &manifest, "Fire // Ice");
         assert_eq!(parent["relations"]["3"]["split_faces"][0]["id"], 4);
         assert_eq!(parent["relations"]["3"]["split_faces"][1]["id"], 5);
