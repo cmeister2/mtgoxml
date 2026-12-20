@@ -1345,6 +1345,9 @@ mod tests {
         );
         assert_eq!(objects[3]["mtgo"]["OTHER_FACE"], "50");
         assert!(objects[4].get("relationships").is_none());
+        assert_eq!(objects[4]["texture_id"], 50);
+        assert!(objects[4]["mtgo"].get("CARDTEXTURE_NUMBER").is_none());
+        assert!(objects[3].get("texture_id").is_none());
         assert_eq!(objects[2]["name"], "Art card");
         assert_eq!(objects[2]["art_id"], 1982);
         assert_eq!(
