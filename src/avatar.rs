@@ -50,8 +50,8 @@ impl Avatar {
 
     /// Read the same avatar fields from an owned friendly projection.
     ///
-    /// Successfully promoted artwork IDs come from `art_id`; malformed original
-    /// `ARTID` values remain in `mtgo` and are rejected rather than treated as missing.
+    /// The reader uses `vanguard` and `art_id` when present. It also accepts
+    /// `IS_VANGUARD` in older datasets and reports malformed values in `mtgo`.
     ///
     /// # Errors
     /// Returns the same invalid-value errors as [`Self::from_object`].
@@ -71,13 +71,17 @@ impl Avatar {
 
     /// Adapt owned fields once for either the general or animated-only projection.
     fn read_friendly(object: &FriendlyObject, animated_only: bool) -> Result<Option<Self>, Error> {
+        let flag = object
+            .vanguard
+            .map(|value| Field::Number(u64::from(value)))
+            .or_else(|| object.mtgo.get("IS_VANGUARD").map(Field::from_friendly));
         let art_id = object
             .art_id
             .map(Field::Number)
             .or_else(|| object.mtgo.get("ARTID").map(Field::from_friendly));
         Self::from_fields(
             object.id,
-            object.mtgo.get("IS_VANGUARD").map(Field::from_friendly),
+            flag,
             art_id,
             object.mtgo.get("PREMIUM_EFFECT").map(Field::from_friendly),
             animated_only,

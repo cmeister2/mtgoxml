@@ -48,7 +48,7 @@ copies only into the generated website; the release files remain lossless.
 
 ## Local preview
 
-Download all assets from a schema-3 data release, then build and serve the site:
+Download all assets from a schema 3 or schema 4 data release. Then build and serve the site.
 
 ```sh
 gh release download mtgo-data-3.4.159.4708 --repo cmeister2/mtgoxml --dir /tmp/mtgo-snapshot
@@ -97,8 +97,10 @@ available at that time.
 
 Frontend sources live in `web/` and are embedded in the exporter. The generated
 site contains a name index and detail shards loaded on selection; generated data
-stays out of Git history. See [data releases](data-releases.md) for the source
-format.
+stays out of Git history. The browser reads both versions of `data/current.json`.
+Version 1 points to schema 3 records. Version 2 points to schema 4 records with
+top-level object types and printed statistics. See [data releases](data-releases.md)
+for the source format.
 
 ## Tests
 

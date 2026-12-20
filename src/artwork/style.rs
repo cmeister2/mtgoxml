@@ -259,7 +259,7 @@ pub(super) fn primary_suffix(object: &ResolvedObject<'_>) -> Option<&'static str
 fn frame_style(object: &ResolvedObject<'_>) -> Option<FrameStyle> {
     use FrameStyle::*;
 
-    let mut frame = FrameStyle::from_raw(integer(object, "FRAMESTYLE", Invalid as i32)?);
+    let mut frame = FrameStyle::from_raw(integer(object, "FRAMESTYLE", 0)?);
     if object.field_ref("FUSE").is_some() {
         frame = FuseSplitCard;
     } else if object.field_ref("SPLITCARD0").is_some() {

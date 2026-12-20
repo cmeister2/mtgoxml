@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
-    CardDataFile, CardDatabase, Color, Error, FriendlyObject, FriendlyValue, Rarity,
+    CardDataFile, CardDatabase, Color, Error, FrameStyle, FriendlyObject, FriendlyValue, Rarity,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -145,14 +145,66 @@ fn numeric_aliases_reject_other_syntax_without_coercing_unmapped_fields() {
         object.mtgo["COMPONENT_VERSION_STRING"],
         FriendlyValue::Text("001".into())
     );
-    assert_eq!(
-        object.mtgo["LOYALTY_STRING"],
-        FriendlyValue::Text("X".into())
-    );
+    assert_eq!(object.loyalty.as_deref(), Some("X"));
+    assert_eq!(object.power_toughness.as_deref(), Some("1+*/1+*"));
     assert_eq!(object.mtgo["POWER"], FriendlyValue::Text("1".into()));
+    assert_eq!(object.mtgo.len(), 2);
+}
+
+/// Aliases preserve names, printed text, and the original frame ID.
+#[test]
+fn promotes_catalog_and_printed_fields_without_guessing_frame_names() {
+    let object = project(
+        r#"<DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/>
+        <ALT_NAME_STRING value="Alternate"/><INTERCHANGEABLE_NAME_STRING value="Other"/>
+        <PRINTEDCARDSET_STRING value="SLD"/><DEFENSE_STRING value="4"/>
+        <LOYALTY_STRING value=""/><FRAMESTYLE value="9999"/>
+        <IS_PROMO/><UNTRADABLE value="1"/><IS_VANGUARD value="0"/>"#,
+    )
+    .unwrap();
+    assert_eq!(object.object_type.as_deref(), Some("CARD"));
+    assert_eq!(object.alternate_name.as_deref(), Some("Alternate"));
+    assert_eq!(object.interchangeable_name.as_deref(), Some("Other"));
+    assert_eq!(object.printed_set.as_deref(), Some("SLD"));
+    assert_eq!(object.defense.as_deref(), Some("4"));
+    assert_eq!(object.loyalty.as_deref(), Some(""));
     assert_eq!(
-        object.mtgo["POWERTOUGHNESS_STRING"],
-        FriendlyValue::Text("1+*/1+*".into())
+        object.frame_style,
+        Some(FrameStyle {
+            id: 9999,
+            name: None
+        })
+    );
+    assert_eq!(object.promo, Some(true));
+    assert_eq!(object.untradable, Some(true));
+    assert_eq!(object.vanguard, Some(false));
+    assert_eq!(object.life_modifier, None);
+    assert!(object.mtgo.is_empty());
+}
+
+/// Invalid aliases preserve the entire source value for later inspection.
+#[test]
+fn keeps_unrecognized_flags_modifiers_and_frame_values() {
+    let object = project(
+        r#"<IS_PROMO><NESTED/></IS_PROMO><UNTRADABLE value="unknown"/>
+        <IS_VANGUARD value="true"/><FRAMESTYLE value="2147483648"/>
+        <STARTING_HAND_SIZE_CHANGE/><STARTING_LIFE_TOTAL_CHANGE value="-1.5"/>"#,
+    )
+    .unwrap();
+    assert_eq!(object.promo, None);
+    assert_eq!(object.untradable, None);
+    assert_eq!(object.vanguard, None);
+    assert_eq!(object.frame_style, None);
+    assert_eq!(object.hand_modifier, None);
+    assert_eq!(object.life_modifier, None);
+    assert_eq!(object.mtgo.len(), 6);
+    assert_eq!(
+        object.mtgo["FRAMESTYLE"],
+        FriendlyValue::Text("2147483648".into())
+    );
+    assert_eq!(
+        object.mtgo["STARTING_HAND_SIZE_CHANGE"],
+        FriendlyValue::Flag
     );
 }
 
@@ -294,4 +346,31 @@ fn serialization_preserves_option_and_source_value_forms() {
     assert_eq!(json["mtgo"]["GROUP"]["EMPTY"], "");
     assert_eq!(json["mtgo"]["GROUP"]["NUMERIC"], "001");
     assert!(json["mtgo"].get("CARDNAME_STRING").is_none());
+}
+
+/// A zero adjustment and an absent adjustment have distinct JSON encodings.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_vanguard_fields_and_optional_frame_names() {
+    let mut object = project(
+        r#"<IS_VANGUARD value=" 2 "/><FRAMESTYLE value="11"/>
+        <STARTING_HAND_SIZE_CHANGE value="-1"/><STARTING_LIFE_TOTAL_CHANGE value="0"/>"#,
+    )
+    .unwrap();
+    let json = serde_json::to_value(&object).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "id": 1, "set": "SOURCE", "foil": false, "mtgo": {},
+            "vanguard": true, "hand_modifier": -1, "life_modifier": 0,
+            "frame_style": {"id": 11}
+        })
+    );
+    object.frame_style.as_mut().unwrap().name = Some("VanguardAvatar".into());
+    let json = serde_json::to_value(&object).unwrap();
+    assert_eq!(json["frame_style"]["name"], "VanguardAvatar");
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        object
+    );
 }

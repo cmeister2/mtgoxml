@@ -1,6 +1,6 @@
 ## Contents
 
-- {{ snapshot.object_count }} card objects
+- {{ snapshot.object_count }} card objects (catalog schema {{ snapshot.schema_version }})
 {% if snapshot.client_data is defined and snapshot.client_data is not none %}
 - {{ snapshot.client_data.card_styles.record_count }} card styles
 - {{ snapshot.client_data.image_names.record_count }} store image records
@@ -20,6 +20,11 @@
 
 ### Changes since `{{ comparison.baseline_tag }}`
 
+{% if comparison.baseline_schema_version is defined and comparison.baseline_schema_version != snapshot.schema_version %}
+The catalog changed from schema {{ comparison.baseline_schema_version }} to schema {{ snapshot.schema_version }}.
+The update count includes records whose only change is the [JSON layout](https://github.com/cmeister2/mtgoxml/blob/main/docs/data-releases.md#earlier-snapshots).
+
+{% endif %}
 | Records | Added | Updated | Removed |
 | --- | ---: | ---: | ---: |
 | Catalog | {{ comparison.catalog.added }} | {{ comparison.catalog.updated }} | {{ comparison.catalog.removed }} |

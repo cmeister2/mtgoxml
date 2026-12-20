@@ -19,8 +19,8 @@ mod avatars;
 /// All Vanguards in the verified catalog, including static and cosmetic avatars.
 mod vanguards;
 
-/// Version of the browser manifest, index, shard wrapper, and relationship links.
-const BROWSER_SCHEMA_VERSION: u32 = 1;
+/// Browser version for detail records that use the schema 4 friendly fields.
+const BROWSER_SCHEMA_VERSION: u32 = 2;
 /// Maximum size of one decompressed JSONL record, including its line ending.
 const MAX_RECORD_BYTES: u64 = 16 * 1024 * 1024;
 /// Bound on the decompressed catalog before generating a Pages-sized bundle.
@@ -215,7 +215,13 @@ pub(super) fn build(input: &Path, output: &Path) -> Result<()> {
     write_json(&temporary_bundle.join("index.json"), &index)?;
     let mut fingerprint = Sha256::new();
     fingerprint.update(b"mtgoxml-browser\0");
-    fingerprint.update(BROWSER_SCHEMA_VERSION.to_le_bytes());
+    // Old clients expect the type under mtgo and silently hide schema 4 cards.
+    let browser_version = if snapshot.schema_version == 3 {
+        1
+    } else {
+        BROWSER_SCHEMA_VERSION
+    };
+    fingerprint.update(browser_version.to_le_bytes());
     fingerprint.update(serde_json::to_vec(&snapshot)?);
     fingerprint.update(digest_file(&temporary_bundle.join("index.json"))?);
     for (number, shard) in shards.iter().enumerate() {
@@ -238,7 +244,7 @@ pub(super) fn build(input: &Path, output: &Path) -> Result<()> {
     );
     fs::rename(&temporary_bundle, data_directory.join(&bundle))?;
     let manifest = BrowserManifest {
-        schema_version: BROWSER_SCHEMA_VERSION,
+        schema_version: browser_version,
         application_version: &snapshot.source.application_version,
         tag: &snapshot.tag,
         object_count: snapshot.object_count.ok_or("missing object count")?,
@@ -405,7 +411,10 @@ fn shard_number(name: &str) -> u8 {
 
 /// Separate card, component, token, and other objects without discarding any kind.
 fn kind_mask(record: &Value) -> u8 {
-    match record["mtgo"]["DIGITAL_OBJECT_TYPE_CODE_STRING"].as_str() {
+    let kind = record["object_type"]
+        .as_str()
+        .or_else(|| record["mtgo"]["DIGITAL_OBJECT_TYPE_CODE_STRING"].as_str());
+    match kind {
         Some("CARD") => 1,
         Some("SUBC") => 2,
         Some("TOKN") => 4,
@@ -853,7 +862,33 @@ mod tests {
         assert!(!first.join("avatars").exists());
     }
 
-    /// All effective Vanguards get exact card links, even without an animation archive.
+    /// Schema 4 fields drive search and the gallery without changing the detail record.
+    #[test]
+    fn promoted_vanguard_fields_drive_search_and_gallery() -> Result<()> {
+        let directory = TestDirectory::new();
+        let avatar = json!({
+            "id": 10, "name": "Avatar - Test", "set": "CC", "foil": false,
+            "object_type": "CARD", "vanguard": true, "hand_modifier": 0, "life_modifier": -2,
+            "frame_style": {"id": 11, "name": "VanguardAvatar"},
+            "mtgo": {"PREMIUM_EFFECT": "9"}
+        });
+        let input = directory.capture(std::slice::from_ref(&avatar));
+        let output = directory.path.join("site");
+        build(&input, &output)?;
+        let manifest = json_file(&output.join("data/current.json"));
+        assert_eq!(manifest["schema_version"], 2);
+        let index = json_file(&output.join(manifest["index"].as_str().unwrap()));
+        assert_eq!(index[0][2], 1);
+        let shard = output_shard(&output, &manifest, "Avatar - Test");
+        assert_eq!(shard["objects"]["Avatar - Test"][0], avatar);
+        let page = fs::read_to_string(output.join("vanguards/index.html"))?;
+        assert!(page.contains("data-id=\"10\" data-set=\"CC\" data-animated"));
+        assert!(page.contains("Starting hand size change:</span> 0"));
+        assert!(page.contains("Starting life total change:</span> -2"));
+        Ok(())
+    }
+
+    /// Schema 3 Vanguards get exact card links, even without an animation archive.
     #[test]
     fn vanguard_gallery_uses_flags_and_external_artwork() -> Result<()> {
         let directory = TestDirectory::new();
@@ -877,9 +912,16 @@ mod tests {
         disabled["set"] = json!("VAN");
         disabled["mtgo"]["IS_VANGUARD"] = json!("0");
         let input = directory.capture(&[playable, cosmetic, disabled, no_art]);
+        let (mut metadata, _) = load_snapshot(&input)?;
+        metadata.schema_version = 3;
+        save_capture_checksums(&input, &metadata);
         let output = directory.path.join("site");
         build(&input, &output)?;
 
+        assert_eq!(
+            json_file(&output.join("data/current.json"))["schema_version"],
+            1
+        );
         let page = fs::read_to_string(output.join("vanguards/index.html"))?.replace("&#x2f;", "/");
         assert_eq!(page.matches("data-id=").count(), 3);
         assert!(page.contains("data-id=\"20\" data-set=\"CC\""));

@@ -86,6 +86,7 @@ fn saved_and_resolved_avatar_metadata_are_identical() {
         r#"<IS_VANGUARD value="2"/><PREMIUM_EFFECT value="24"/>"#,
         r#"<IS_VANGUARD/><ARTID value="00023"/><PREMIUM_EFFECT value="999"/>"#,
         r#"<IS_VANGUARD value="0"/>"#,
+        r#"<IS_VANGUARD value="true"/>"#,
         r#"<IS_VANGUARD/><ARTID value="not an ID"/>"#,
         r#"<IS_VANGUARD/><ARTID/>"#,
         r#"<IS_VANGUARD/><ARTID value="23"/><COLOR value="COLOR_BLUE"/><RARITY_STATUS value="MA_RARITY_PROMO"/><UNKNOWN><FLAG/><TEXT value="001"/></UNKNOWN>"#,
@@ -105,6 +106,20 @@ fn saved_and_resolved_avatar_metadata_are_identical() {
             result => panic!("source and saved metadata disagree: {result:?}"),
         }
     }
+}
+
+/// Legacy records keep the Vanguard flag inside the retained MTGO fields.
+#[cfg(feature = "serde")]
+#[test]
+fn reads_schema_three_avatar_flags() {
+    let object = serde_json::from_value(serde_json::json!({
+        "id": 17, "set": "VAN", "foil": false,
+        "mtgo": {"IS_VANGUARD": "2", "PREMIUM_EFFECT": "9"}
+    }))
+    .unwrap();
+    let avatar = Avatar::animated_from_friendly(&object).unwrap().unwrap();
+    assert_eq!(avatar.id(), 17);
+    assert_eq!(avatar.premium_effect(), 9);
 }
 
 /// Animated export filtering does not validate unused artwork for static avatars.

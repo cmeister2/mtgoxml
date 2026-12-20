@@ -96,10 +96,24 @@ fragment, or `database.raw_object(id)` to skip resolution entirely.
 
 [`ResolvedObject::friendly`] creates an owned [`FriendlyObject`] with readable
 names such as `name`, `artist`, and `rules_text`. It normalizes recognized art IDs,
-mana values, colors, rarities, and foil flags. Its `mtgo` map retains unpromoted
+mana values, colors, rarities, and flags. The `mtgo` map retains unpromoted
 fields and unfamiliar values, including nested groups and numeric-looking text.
-It performs no network requests. Printed statistics, collector information, mana
-notation, and rules formatting retain their source semantics.
+The projection makes no network requests.
+
+The `object_type` field contains the original MTGO code, such as `CARD` or `TCKT`.
+Printed statistics (`power_toughness`, `loyalty`, and `defense`) preserve text
+such as `*/1+*` and `X`. The fields `printed_set`, `alternate_name`, and
+`interchangeable_name` keep the printing details separate from `set` and `name`.
+
+The optional `promo`, `untradable`, and `vanguard` flags accept a presence flag
+or a signed integer. A presence flag or a positive integer means true.
+An absent flag stays absent. The signed `hand_modifier` and `life_modifier`
+fields distinguish an explicit zero from a missing value.
+
+The `frame_style` field contains the catalog's original `FRAMESTYLE` ID before
+the client applies rendering overrides. The ID can refer to different styles
+in different client versions. The library leaves [`FrameStyle::name`] empty.
+The exporter adds the name when the matching client defines it.
 
 [`CardDatabase::set_metadata`] collects the source `age` and `kind` once per set
 code. It rejects conflicting fragments rather than choosing one silently. A

@@ -24,6 +24,8 @@ use self::progress::Progress;
 mod auxiliary;
 /// Captured avatar sources and native lossless animated WebP generation.
 mod avatar_assets;
+/// Frame IDs and names from the captured client assembly.
+mod frame_styles;
 /// Stderr progress bars and periodic plain-text updates for CI logs.
 mod progress;
 /// HTTP downloads of published GitHub release assets.
@@ -38,7 +40,7 @@ mod snapshot_diff;
 mod store_images;
 
 /// Version of the published JSON representation.
-const SCHEMA_VERSION: u32 = 3;
+const SCHEMA_VERSION: u32 = 4;
 /// Bound for a raw manifest or card-data component before parsing.
 const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 /// Bound the complete ordinary JSON avatar index before whole-document parsing.
@@ -388,6 +390,10 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     let (mut snapshot, application) = load_snapshot(directory)?;
     log::info!("Exporting MTGO {}", snapshot.source.application_version);
     let agent = agent();
+    // A re-export replaces the catalog even when the original probe used schema 3.
+    snapshot.schema_version = SCHEMA_VERSION;
+    let mut assemblies = avatar_assets::Assemblies::new(&application, &agent);
+    let frames = assemblies.frame_styles(scope)?;
     let (artwork, config_bytes, artwork_source) = load_artwork(&application, &agent)?;
     let database = load_database(&application, |resource| Ok(fetch(&agent, &resource.url)?.1))?;
     let sets = database.set_metadata()?;
@@ -401,7 +407,7 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     )?;
     // An interrupted export leaves only a temporary gzip, never a completed asset.
     let temporary = directory.join("card-data.jsonl.gz.tmp");
-    write_database(File::create(&temporary)?, &database, &artwork)?;
+    write_database(File::create(&temporary)?, &database, &artwork, &frames)?;
     fs::rename(temporary, directory.join("card-data.jsonl.gz"))?;
     fs::write(directory.join("MTGO.exe.config"), config_bytes)?;
     snapshot.object_count = Some(database.len());
@@ -411,11 +417,7 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     if matches!(scope, ExportScope::WithAvatars) {
         let avatars = avatar_assets::collect_definitions(&database)?;
         snapshot.animated_avatars = Some(avatar_assets::generate(
-            directory,
-            &application,
-            &snapshot,
-            &avatars,
-            &artwork,
+            directory, assemblies, &snapshot, &avatars, &artwork,
         )?);
     }
     log::info!("Writing snapshot metadata and checksums");
@@ -450,7 +452,9 @@ fn export_avatars(directory: &Path) -> Result<()> {
         &read_bounded(File::open(directory.join("MTGO.exe.config"))?)?,
     )?;
     let avatars = avatar_assets::definitions(directory, &snapshot)?;
-    let metadata = avatar_assets::generate(directory, &application, &snapshot, &avatars, &artwork)?;
+    let agent = agent();
+    let assemblies = avatar_assets::Assemblies::new(&application, &agent);
+    let metadata = avatar_assets::generate(directory, assemblies, &snapshot, &avatars, &artwork)?;
     finalize_avatars(directory, metadata)?;
     println!(
         "Exported animated avatars for {}",
@@ -521,7 +525,7 @@ fn load_snapshot(directory: &Path) -> Result<(Snapshot, Application)> {
         Manifest::from_bytes(&application_bytes)?,
     )?;
     let expected = snapshot(&application, &application_bytes)?;
-    if saved.schema_version != expected.schema_version
+    if !matches!(saved.schema_version, 3 | SCHEMA_VERSION)
         || saved.tag != expected.tag
         || saved.source != expected.source
     {
@@ -630,6 +634,7 @@ fn write_database(
     writer: impl Write,
     database: &CardDatabase,
     artwork: &ArtworkResolver,
+    frames: &BTreeMap<i32, String>,
 ) -> Result<()> {
     let mut gzip = GzBuilder::new()
         .mtime(0)
@@ -641,6 +646,9 @@ fn write_database(
         let object = object?;
         progress.set_message(object.name().unwrap_or("(unnamed object)"));
         let mut friendly = object.friendly()?;
+        if let Some(frame) = &mut friendly.frame_style {
+            frame.name = frames.get(&frame.id).cloned();
+        }
         friendly.art_url = artwork.for_object(&object).map(|url| url.to_string());
         serde_json::to_writer(&mut gzip, &friendly)?;
         writeln!(gzip)?;
@@ -969,6 +977,7 @@ mod tests {
             changed.source.application_manifest_sha256,
             original.source.application_manifest_sha256
         );
+        assert_eq!(original.schema_version, 4);
         assert_eq!(original.tag, "mtgo-data-3.4.159.4708");
         assert!(original.object_count.is_none());
         assert!(original.animated_avatars.is_none());
@@ -978,6 +987,22 @@ mod tests {
                 .get("animated_avatars")
                 .is_none()
         );
+    }
+
+    /// A site can still use a schema 3 catalog, but other layouts are incompatible.
+    #[test]
+    fn accepts_legacy_friendly_snapshots_only() -> Result<()> {
+        let capture = capture();
+        let (mut metadata, _) = load_snapshot(&capture.path)?;
+        for version in [2, 3, 4, 5] {
+            metadata.schema_version = version;
+            save_metadata(&capture.path, &metadata)?;
+            assert_eq!(
+                load_snapshot(&capture.path).is_ok(),
+                matches!(version, 3 | 4)
+            );
+        }
+        Ok(())
     }
 
     /// Saved metadata cannot redirect the release tag away from the captured bytes.
@@ -1096,11 +1121,9 @@ mod tests {
             .unwrap();
         fs::write(capture.path.join("MTGO.application"), deployment).unwrap();
         fs::write(capture.path.join("MTGO.exe.manifest"), &application).unwrap();
-        save_metadata(
-            &capture.path,
-            &snapshot(&pinned, application.as_bytes()).unwrap(),
-        )
-        .unwrap();
+        let mut probe = snapshot(&pinned, application.as_bytes()).unwrap();
+        probe.schema_version = 3;
+        save_metadata(&capture.path, &probe).unwrap();
         let requests: Vec<_> = RESOURCES
             .iter()
             .map(|(name, body, _)| {
@@ -1117,6 +1140,7 @@ mod tests {
             request.assert();
         }
         let (metadata, _) = load_snapshot(&capture.path).unwrap();
+        assert_eq!(metadata.schema_version, 4);
         assert_eq!(metadata.object_count, Some(1));
         let checksums = site::verify_checksums(&capture.path, &metadata).unwrap();
         site::verify_completion(&metadata, &checksums).unwrap();
@@ -1260,12 +1284,18 @@ mod tests {
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
         database.validate().unwrap();
         let mut first = Vec::new();
         let mut second = Vec::new();
-        write_database(&mut first, &database, &artwork).unwrap();
-        write_database(&mut second, &database, &artwork).unwrap();
+        let frames = BTreeMap::from([
+            (3, "Modern".to_owned()),
+            (263, "TRKLCARSShowcase".to_owned()),
+        ]);
+        write_database(&mut first, &database, &artwork, &frames).unwrap();
+        write_database(&mut second, &database, &artwork, &frames).unwrap();
         assert_eq!(first, second);
         let mut decoded = String::new();
         flate2::read::GzDecoder::new(first.as_slice())
@@ -1291,10 +1321,23 @@ mod tests {
         assert_eq!(objects[1]["foil"], true);
         assert_eq!(objects[1]["mtgo"]["EMPTY"], "");
         assert_eq!(objects[1]["mtgo"]["NESTED"]["UNKNOWN"], "quoted & decoded");
-        assert_eq!(
-            objects[0]["mtgo"]["DIGITAL_OBJECT_TYPE_CODE_STRING"],
-            "BSTR"
+        assert_eq!(objects[0]["object_type"], "BSTR");
+        assert!(
+            objects[0]["mtgo"]
+                .get("DIGITAL_OBJECT_TYPE_CODE_STRING")
+                .is_none()
         );
+        assert!(objects[0].get("frame_style").is_none());
+        assert_eq!(
+            objects[2]["frame_style"],
+            serde_json::json!({"id":3, "name":"Modern"})
+        );
+        assert!(objects[2]["mtgo"].get("FRAMESTYLE").is_none());
+        assert_eq!(
+            objects[3]["frame_style"],
+            serde_json::json!({"id":263, "name":"TRKLCARSShowcase"})
+        );
+        assert_eq!(objects[4]["frame_style"], serde_json::json!({"id":9999}));
         assert_eq!(objects[2]["name"], "Art card");
         assert_eq!(objects[2]["art_id"], 1982);
         assert_eq!(

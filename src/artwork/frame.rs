@@ -6,16 +6,20 @@ use super::{
 };
 use crate::ResolvedObject;
 
-/// Define each client frame style and its checked integer conversion together.
+/// Map catalog IDs used by the artwork rules. Computed styles come from
+/// property overrides only. Their numeric values move as the client adds frames.
 macro_rules! frame_styles {
-    ($($name:ident = $value:literal,)*) => {
-        /// The client's `CardFrameStyle` values, including computed frame styles.
+    ($($name:ident = $value:literal,)* @computed $($computed:ident,)*) => {
+        /// Artwork rules for known catalog frames and computed client states.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        #[repr(i32)]
         pub(super) enum FrameStyle {
             $(
                 #[doc = concat!("The client's `", stringify!($name), "` frame style.")]
-                $name = $value,
+                $name,
+            )*
+            $(
+                #[doc = concat!("The client's computed `", stringify!($computed), "` frame style.")]
+                $computed,
             )*
         }
 
@@ -293,19 +297,21 @@ frame_styles! {
     FRATowerShowcase = 259,
     TokenPlaneswalker = 260,
     BorderlessSceneManaBar = 261,
-    FuseSplitCard = 262,
-    SplitCard = 263,
-    AbilityOrEffect = 264,
-    FaceDown = 265,
-    Morph = 266,
-    Manifest = 267,
-    TezzeretCreature = 268,
-    YedoraLand = 269,
-    Foretold = 270,
-    Emblem = 271,
-    DominariaSagaAbility = 272,
-    AFRClassAbility = 273,
-    Cloak = 274,
+
+    @computed
+    FuseSplitCard,
+    SplitCard,
+    AbilityOrEffect,
+    FaceDown,
+    Morph,
+    Manifest,
+    TezzeretCreature,
+    YedoraLand,
+    Foretold,
+    Emblem,
+    DominariaSagaAbility,
+    AFRClassAbility,
+    Cloak,
 }
 
 impl FrameStyle {
@@ -390,8 +396,7 @@ impl FrameStyle {
             ModernTokenEldrazi if color == ColorFlags::COLORLESS => "_typ_tok_sty_020",
             PostM15TokenEldrazi => "_typ_tok_sty_020",
             ClassicToken
-                if FrameStyle::from_raw(integer(object, "FRAMESTYLE", Invalid as i32)?)
-                    == ClassicToken =>
+                if FrameStyle::from_raw(integer(object, "FRAMESTYLE", 0)?) == ClassicToken =>
             {
                 // Classic tokens distinguish rules and flavor independently.
                 match (rules_empty, flavor_empty) {
@@ -439,8 +444,9 @@ mod tests {
     #[test]
     fn raw_frame_styles_check_reserved_values() {
         assert_eq!(FrameStyle::from_raw(11), FrameStyle::VanguardAvatar);
-        for value in [-1, 38, 67, 275] {
-            // The client rejects negative, reserved, and out-of-range enum values.
+        for value in [-1, 38, 67, 262, 265, 266, 275] {
+            // For example, 265 changed from FaceDown to TRKLobbyShowcase.
+            // New catalog IDs must never select a computed artwork override.
             assert_eq!(FrameStyle::from_raw(value), FrameStyle::Invalid);
         }
     }

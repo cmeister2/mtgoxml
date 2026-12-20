@@ -78,7 +78,7 @@ impl<'a> SnapshotInput<'a> {
         let snapshot: Snapshot = serde_json::from_slice(&bytes)?;
         if !(2..=super::SCHEMA_VERSION).contains(&snapshot.schema_version) {
             return Err(format!(
-                "diff requires a JSON Lines snapshot (schema 2 or 3): {} has schema {}",
+                "diff requires a JSON Lines snapshot (schema 2, 3 or 4): {} has schema {}",
                 directory.display(),
                 snapshot.schema_version,
             )
