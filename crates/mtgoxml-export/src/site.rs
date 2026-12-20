@@ -835,8 +835,11 @@ mod tests {
         let avatar = json!({
             "id": 10, "name": "Avatar - Test", "set": "CC", "foil": false,
             "object_type": "CARD", "types": ["Vanguard"], "hand_modifier": 0, "life_modifier": -2,
-            "frame_style": {"id": 11, "name": "VanguardAvatar"},
-            "mtgo": {"PREMIUM_EFFECT": "9"}
+            "appearance": {
+                "frame_style": {"id": 11, "name": "VanguardAvatar"},
+                "premium_effect": {"id": 9, "name": "LiquidGold"}
+            },
+            "mtgo": {}
         });
         let input = directory.capture(std::slice::from_ref(&avatar));
         let output = directory.path.join("site");

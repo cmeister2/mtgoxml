@@ -279,6 +279,13 @@ function legacyInteger(value) {
   return number >= -2147483648 && number <= 2147483647 ? number : undefined;
 }
 
+/** Schema 3 avatar effect text follows the Rust reader's unsigned 32-bit syntax. */
+function legacyEffect(value) {
+  if (typeof value !== "string" || !/^\+?\d+$/.test(value)) return undefined;
+  const number = Number(value);
+  return number <= 0xffffffff ? number : undefined;
+}
+
 /** Show a client enum name when known, or just the ID for older and unknown values. */
 function enumLabel(value, legacy) {
   return value?.name ? `${value.name} (${value.id})` : value?.id ?? legacyInteger(legacy);
@@ -320,10 +327,11 @@ function renderCard(record) {
     ["Supertypes", record.supertypes?.join(" ")],
     ["Card types", types?.join(" ")],
     ["Subtypes", record.subtypes?.join(" ")],
-    ["Frame style", enumLabel(record.frame_style, mtgo.FRAMESTYLE)],
-    ["Watermark", enumLabel(record.watermark, mtgo.WATERMARK)],
-    ["Security stamp", enumLabel(record.security_stamp, mtgo.SECURITY_STAMP)],
-    ["Border color", enumLabel(record.border_color, mtgo.BORDER_COLOR)],
+    ["Frame style", enumLabel(record.appearance?.frame_style, mtgo.FRAMESTYLE)],
+    ["Watermark", enumLabel(record.appearance?.watermark, mtgo.WATERMARK)],
+    ["Security stamp", enumLabel(record.appearance?.security_stamp, mtgo.SECURITY_STAMP)],
+    ["Border color", enumLabel(record.appearance?.border_color, mtgo.BORDER_COLOR)],
+    ["Premium effect", enumLabel(record.appearance?.premium_effect) ?? legacyEffect(mtgo.PREMIUM_EFFECT)],
     ["Form factor", enumLabel(record.layout?.form_factor, mtgo.FORM_FACTOR)],
     ["Title icon", enumLabel(record.layout?.title_icon, mtgo.TITLE_ICON)],
     ["Text position", enumLabel(record.layout?.text_position, mtgo.TEXT_POSITION)],

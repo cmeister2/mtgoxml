@@ -648,27 +648,7 @@ fn write_database(
         let object = object?;
         progress.set_message(object.name().unwrap_or("(unnamed object)"));
         let mut friendly = object.friendly_with_relationships(&relationships)?;
-        if let Some(frame) = &mut friendly.frame_style {
-            frame.name = names.frame_styles.get(&frame.id).cloned();
-        }
-        if let Some(watermark) = &mut friendly.watermark {
-            watermark.name = names.watermarks.get(&watermark.id).cloned();
-        }
-        if let Some(stamp) = &mut friendly.security_stamp {
-            stamp.name = names.security_stamps.get(&stamp.id).cloned();
-        }
-        if let Some(border) = &mut friendly.border_color {
-            border.name = names.border_colors.get(&border.id).cloned();
-        }
-        if let Some(value) = &mut friendly.layout.form_factor {
-            value.name = names.form_factors.get(&value.id).cloned();
-        }
-        if let Some(value) = &mut friendly.layout.title_icon {
-            value.name = names.title_icons.get(&value.id).cloned();
-        }
-        if let Some(value) = &mut friendly.layout.text_position {
-            value.name = names.text_positions.get(&value.id).cloned();
-        }
+        names.resolve_names(&mut friendly);
         friendly.art_url = artwork.for_object(&object).map(|url| url.to_string());
         serde_json::to_writer(&mut gzip, &friendly)?;
         writeln!(gzip)?;
@@ -1304,10 +1284,10 @@ mod tests {
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/><WATERMARK value="14"/>
-            <SECURITY_STAMP value="1"/><BORDER_COLOR value="2"/>
+            <SECURITY_STAMP value="1"/><BORDER_COLOR value="2"/><PREMIUM_EFFECT value="1"/>
             <FORM_FACTOR value="1"/><TITLE_ICON value="11"/><TEXT_POSITION value="3"/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><WATERMARK value="0"/><OTHER_FACE value="50"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><WATERMARK value="9999"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><WATERMARK value="9999"/><PREMIUM_EFFECT value="4294967295"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
         database.validate().unwrap();
         let mut first = Vec::new();
@@ -1323,6 +1303,7 @@ mod tests {
             form_factors: BTreeMap::from([(1, "Transform".to_owned())]),
             title_icons: BTreeMap::from([(11, "TDFCFront".to_owned())]),
             text_positions: BTreeMap::from([(3, "High".to_owned())]),
+            premium_effects: BTreeMap::from([(1, "TraditionalFoil".to_owned())]),
         };
         write_database(&mut first, &database, &artwork, &names).unwrap();
         write_database(&mut second, &database, &artwork, &names).unwrap();
@@ -1357,24 +1338,33 @@ mod tests {
                 .get("DIGITAL_OBJECT_TYPE_CODE_STRING")
                 .is_none()
         );
-        assert!(objects[0].get("frame_style").is_none());
+        assert!(objects[0].get("appearance").is_none());
+        assert_eq!(objects[2]["foil"], false);
         assert_eq!(
-            objects[2]["frame_style"],
-            serde_json::json!({"id":3, "name":"Modern"})
+            objects[2]["appearance"],
+            serde_json::json!({
+                "frame_style":{"id":3,"name":"Modern"},
+                "watermark":{"id":14,"name":"GuildGolgari"},
+                "security_stamp":{"id":1,"name":"OvalFoil"},
+                "border_color":{"id":2,"name":"White"},
+                "premium_effect":{"id":1,"name":"TraditionalFoil"}
+            })
         );
-        assert!(objects[2]["mtgo"].get("FRAMESTYLE").is_none());
+        assert_eq!(objects[2]["mtgo"], serde_json::json!({}));
         assert_eq!(
-            objects[3]["frame_style"],
-            serde_json::json!({"id":263, "name":"TRKLCARSShowcase"})
-        );
-        assert_eq!(objects[4]["frame_style"], serde_json::json!({"id":9999}));
-        assert_eq!(
-            objects[2]["security_stamp"],
-            serde_json::json!({"id":1,"name":"OvalFoil"})
+            objects[3]["appearance"],
+            serde_json::json!({
+                "frame_style":{"id":263,"name":"TRKLCARSShowcase"},
+                "watermark":{"id":0,"name":"None"}
+            })
         );
         assert_eq!(
-            objects[2]["border_color"],
-            serde_json::json!({"id":2,"name":"White"})
+            objects[4]["appearance"],
+            serde_json::json!({
+                "frame_style":{"id":9999},
+                "watermark":{"id":9999},
+                "premium_effect":{"id":u32::MAX}
+            })
         );
         assert!(objects[0].get("layout").is_none());
         assert_eq!(
@@ -1385,17 +1375,6 @@ mod tests {
                 "text_position":{"id":3,"name":"High"}
             })
         );
-        assert!(objects[0].get("watermark").is_none());
-        assert!(objects[2]["mtgo"].get("WATERMARK").is_none());
-        assert_eq!(
-            objects[2]["watermark"],
-            serde_json::json!({"id":14,"name":"GuildGolgari"})
-        );
-        assert_eq!(
-            objects[3]["watermark"],
-            serde_json::json!({"id":0,"name":"None"})
-        );
-        assert_eq!(objects[4]["watermark"], serde_json::json!({"id":9999}));
         assert_eq!(
             objects[3]["relationships"],
             serde_json::json!({"other_face":5})

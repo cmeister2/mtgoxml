@@ -64,26 +64,33 @@ const shards = {
     })],
     "Avatar - Éowyn & Co.": [card(901, "Avatar - Éowyn & Co.", {
       set: "CC", object_type: "CARD", types: ["Vanguard"], untradable: true,
-      hand_modifier: 1, life_modifier: -2, frame_style: { id: 11, name: "VanguardAvatar" }, mtgo: {},
+      hand_modifier: 1, life_modifier: -2, appearance: { frame_style: { id: 11, name: "VanguardAvatar" } }, mtgo: {},
     })],
     "Nissa, Steward of Elements": [card(64010, "Nissa, Steward of Elements", {
-      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X", WATERMARK: "0", TITLE_ICON: "3" },
+      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X", WATERMARK: "0", TITLE_ICON: "3",
+        BORDER_COLOR: "2", PREMIUM_EFFECT: "1" },
     })],
     "Life from the Loam": [card(23377, "Life from the Loam", {
-      watermark: { id: 14, name: "GuildGolgari" },
+      appearance: {
+        watermark: { id: 14, name: "GuildGolgari" },
+        premium_effect: { id: 1, name: "TraditionalFoil" },
+      },
     })],
     "Nethroi, Apex of Death": [card(80905, "Nethroi, Apex of Death", {
       supertypes: ["Legendary"], types: ["Creature"], subtypes: ["Cat", "Nightmare", "Beast"],
       object_type: "CARD", power_toughness: "5/5", alternate_name: "Biollante, Plant Beast Form",
       component: { name: "IKO Promo Cards" }, promo_label: "",
-      security_stamp: { id: 1, name: "OvalFoil" },
+      appearance: {
+        security_stamp: { id: 1, name: "OvalFoil" },
+        frame_style: { id: 77, name: "IKOShowcaseToho" },
+      },
       layout: { text_position: { id: 3, name: "High" } },
-      set: "PRM", printed_set: "IKO", promo: true, frame_style: { id: 77, name: "IKOShowcaseToho" }, mtgo: {},
+      set: "PRM", printed_set: "IKO", promo: true, mtgo: {},
     })],
     "Invasion of Ravnica": [card(109794, "Invasion of Ravnica", {
       component: { name: "Cards Main Set", version: "001" }, promo_label: "Story Spotlight",
       layout: { form_factor: { id: 1, name: "Transform" }, title_icon: { id: 11, name: "TDFCFront" } },
-      object_type: "CARD", defense: "4", frame_style: { id: 137 }, mtgo: {},
+      object_type: "CARD", defense: "4", appearance: { frame_style: { id: 137 } }, mtgo: {},
     })],
     "Avatar - Congress": [card(32035, "Avatar - Congress", {
       set: "CC", mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", IS_VANGUARD: "1",
@@ -211,13 +218,17 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Frame style")).toHaveText("34");
   await expect(field("Watermark")).toHaveText("0");
   await expect(field("Title icon")).toHaveText("3");
+  await expect(field("Border color")).toHaveText("2");
+  await expect(field("Premium effect")).toHaveText("1");
   expect((await rawObject(page)).mtgo.LOYALTY_STRING).toBe("X");
 
   await chooseName(page, "Life from the Loam");
   await expect(field("Watermark")).toHaveText("GuildGolgari (14)");
+  await expect(field("Premium effect")).toHaveText("TraditionalFoil (1)");
 
   await chooseName(page, "Nethroi, Apex of Death");
   await expect(field("Watermark")).toHaveCount(0);
+  await expect(field("Premium effect")).toHaveCount(0);
   await expect(field("Loyalty")).toHaveCount(0);
   await expect(field("Object type")).toHaveText("CARD");
   await expect(field("Supertypes")).toHaveText("Legendary");

@@ -185,12 +185,17 @@ pub(super) fn definitions(directory: &Path, snapshot: &Snapshot) -> Result<Vec<D
 
 /// Preserve export-specific names, original fields, and archive paths around library metadata.
 fn definition(avatar: Avatar, object: FriendlyObject) -> Result<Definition> {
+    let mut properties = serde_json::to_value(&object.mtgo)?;
+    if let Some(effect) = object.appearance.premium_effect {
+        // Keep the archive's legacy property alongside its numeric effect discriminator.
+        properties["PREMIUM_EFFECT"] = json!(effect.id.to_string());
+    }
     Ok(Definition {
         id: avatar.id(),
         name: object.name.ok_or("missing avatar name")?,
         art_id: avatar.art_id(),
         premium_effect: avatar.premium_effect(),
-        properties: serde_json::to_value(&object.mtgo)?,
+        properties,
         assets: avatar
             .asset_paths()
             .into_iter()
@@ -707,10 +712,10 @@ mod tests {
         let rows = vec![
             json!({"id": 1, "name": "Ordinary card", "mtgo": {"PREMIUM_EFFECT": "24"}}),
             json!({"id": 18, "name": "Static Phage", "art_id": 125770, "mtgo": {"IS_VANGUARD": "1"}}),
-            json!({"id": 2, "name": "Explicitly static", "mtgo": {"IS_VANGUARD": true, "PREMIUM_EFFECT": "0"}}),
+            json!({"id": 2, "name": "Explicitly static", "types": ["Vanguard"], "appearance": {"premium_effect": {"id": 0}}, "mtgo": {}}),
             json!({"id": 156681, "name": "Fallback avatar", "art_id": 0, "mtgo": {"IS_VANGUARD": true, "PREMIUM_EFFECT": "1", "UNKNOWN_PROPERTY": "preserve"}}),
-            json!({"id": 16701, "name": "Future effect", "art_id": 17, "mtgo": {"IS_VANGUARD": "1", "PREMIUM_EFFECT": "999"}}),
-            json!({"id": 7, "name": "Double texture avatar", "art_id": 123, "mtgo": {"IS_VANGUARD": "2", "PREMIUM_EFFECT": "24"}}),
+            json!({"id": 16701, "name": "Future effect", "art_id": 17, "types": ["Vanguard"], "appearance": {"premium_effect": {"id": 999}}, "mtgo": {}}),
+            json!({"id": 7, "name": "Double texture avatar", "art_id": 123, "types": ["Vanguard"], "appearance": {"premium_effect": {"id": 24, "name": "TRKEnergize"}}, "mtgo": {}}),
         ];
         synthetic_catalog(&stage.path, &rows)?;
         let avatars = definitions(&stage.path, &synthetic_snapshot(rows.len())?)?;
@@ -718,6 +723,8 @@ mod tests {
             avatars.iter().map(|avatar| avatar.id).collect::<Vec<_>>(),
             [7, 16701, 156681]
         );
+        assert_eq!(avatars[0].premium_effect, 24);
+        assert_eq!(avatars[0].properties["PREMIUM_EFFECT"], "24");
         assert_eq!(avatars[0].assets.len(), 6);
         assert_eq!(avatars[1].premium_effect, 999);
         assert_eq!(avatars[1].assets.len(), 6);

@@ -85,6 +85,10 @@ fn saved_and_resolved_avatar_metadata_are_identical() {
     for fields in [
         r#"<IS_VANGUARD value="2"/><PREMIUM_EFFECT value="24"/>"#,
         r#"<IS_CREATURE/><IS_VANGUARD/><ARTID value="00023"/><PREMIUM_EFFECT value="999"/>"#,
+        r#"<IS_VANGUARD/><PREMIUM_EFFECT value="+24"/>"#,
+        r#"<IS_VANGUARD/><PREMIUM_EFFECT value="4294967295"/>"#,
+        r#"<IS_VANGUARD/><PREMIUM_EFFECT value="-1"/>"#,
+        r#"<IS_VANGUARD/><PREMIUM_EFFECT value=" 9 "/>"#,
         r#"<IS_CREATURE/><PREMIUM_EFFECT value="24"/>"#,
         r#"<IS_VANGUARD value="0"/>"#,
         r#"<IS_VANGUARD value="true"/>"#,

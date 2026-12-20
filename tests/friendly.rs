@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
     CardDataFile, CardDatabase, CardType, Color, Error, FrameStyle, FriendlyObject, FriendlyValue,
-    Rarity, Supertype, Watermark,
+    PremiumEffect, Rarity, Supertype, Watermark,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -172,7 +172,7 @@ fn promotes_catalog_and_printed_fields_without_guessing_frame_names() {
     assert_eq!(object.defense.as_deref(), Some("4"));
     assert_eq!(object.loyalty.as_deref(), Some(""));
     assert_eq!(
-        object.frame_style,
+        object.appearance.frame_style,
         Some(FrameStyle {
             id: 9999,
             name: None
@@ -255,7 +255,7 @@ fn keeps_unrecognized_flags_modifiers_and_frame_values() {
         object.mtgo["IS_VANGUARD"],
         FriendlyValue::Text("true".into())
     );
-    assert_eq!(object.frame_style, None);
+    assert_eq!(object.appearance.frame_style, None);
     assert_eq!(object.hand_modifier, None);
     assert_eq!(object.life_modifier, None);
     assert_eq!(object.mtgo.len(), 6);
@@ -424,12 +424,12 @@ fn serializes_vanguard_as_a_card_type_with_optional_frame_name() {
         serde_json::json!({
             "id": 1, "set": "SOURCE", "foil": false, "mtgo": {},
             "types": ["Vanguard"], "hand_modifier": -1, "life_modifier": 0,
-            "frame_style": {"id": 11}
+            "appearance": {"frame_style": {"id": 11}}
         })
     );
-    object.frame_style.as_mut().unwrap().name = Some("VanguardAvatar".into());
+    object.appearance.frame_style.as_mut().unwrap().name = Some("VanguardAvatar".into());
     let json = serde_json::to_value(&object).unwrap();
-    assert_eq!(json["frame_style"]["name"], "VanguardAvatar");
+    assert_eq!(json["appearance"]["frame_style"]["name"], "VanguardAvatar");
     assert_eq!(
         serde_json::from_value::<FriendlyObject>(json).unwrap(),
         object
@@ -682,15 +682,18 @@ fn promo_labels_preserve_text_independently_of_promo_status() {
 /// Explicit zero and unknown IDs survive, while invalid watermarks retain their source forms.
 #[test]
 fn watermark_accepts_only_signed_integer_ids() {
-    assert!(project("").unwrap().watermark.is_none());
+    assert!(project("").unwrap().appearance.watermark.is_none());
     for id in [0, 14, 9999] {
         let object = project(&format!(r#"<WATERMARK value="{id}"/>"#)).unwrap();
-        assert_eq!(object.watermark, Some(Watermark { id, name: None }));
+        assert_eq!(
+            object.appearance.watermark,
+            Some(Watermark { id, name: None })
+        );
         assert!(object.mtgo.is_empty());
     }
     for field in ["<WATERMARK/>", r#"<WATERMARK value="2147483648"/>"#] {
         let object = project(field).unwrap();
-        assert!(object.watermark.is_none());
+        assert!(object.appearance.watermark.is_none());
         assert!(object.mtgo.contains_key("WATERMARK"));
     }
 }
@@ -699,14 +702,14 @@ fn watermark_accepts_only_signed_integer_ids() {
 #[test]
 fn stamp_and_border_preserve_their_own_ids() {
     let card = project(r#"<SECURITY_STAMP value="0"/><BORDER_COLOR value="9999"/>"#).unwrap();
-    assert_eq!(card.security_stamp.unwrap().id, 0);
-    assert_eq!(card.border_color.unwrap().id, 9999);
+    assert_eq!(card.appearance.security_stamp.unwrap().id, 0);
+    assert_eq!(card.appearance.border_color.unwrap().id, 9999);
     assert!(card.mtgo.is_empty());
     assert!(!card.foil);
 
     let bad = project(r#"<SECURITY_STAMP/><BORDER_COLOR value="invalid"/>"#).unwrap();
-    assert!(bad.security_stamp.is_none());
-    assert!(bad.border_color.is_none());
+    assert!(bad.appearance.security_stamp.is_none());
+    assert!(bad.appearance.border_color.is_none());
     assert_eq!(bad.mtgo.len(), 2);
 }
 
@@ -740,6 +743,53 @@ fn layout_omits_missing_members_and_empty_objects() {
     let json = serde_json::to_value(&card).unwrap();
     assert_eq!(json["layout"], serde_json::json!({"title_icon":{"id":3}}));
     assert_eq!(json["mtgo"], serde_json::json!({"FORM_FACTOR":"invalid"}));
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        card
+    );
+}
+
+/// Premium effects retain the full avatar ID range independently of foil status.
+#[test]
+fn premium_effect_accepts_only_unsigned_effect_ids() {
+    assert!(project("").unwrap().appearance.premium_effect.is_none());
+    for id in [0, 1, 999, u32::MAX] {
+        let object = project(&format!(r#"<PREMIUM_EFFECT value="{id}"/>"#)).unwrap();
+        assert_eq!(
+            object.appearance.premium_effect,
+            Some(PremiumEffect { id, name: None })
+        );
+        assert!(object.mtgo.is_empty());
+        assert!(!object.foil);
+    }
+    for field in [
+        "<PREMIUM_EFFECT/>",
+        r#"<PREMIUM_EFFECT value="-1"/>"#,
+        r#"<PREMIUM_EFFECT value=" 9 "/>"#,
+        r#"<PREMIUM_EFFECT value="4294967296"/>"#,
+    ] {
+        let object = project(field).unwrap();
+        assert!(object.appearance.premium_effect.is_none());
+        assert!(object.mtgo.contains_key("PREMIUM_EFFECT"));
+    }
+}
+
+/// Omit empty appearance objects and preserve unknown source properties on partial records.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_only_recognized_visual_treatments() {
+    let empty = serde_json::to_value(project("").unwrap()).unwrap();
+    assert!(empty.get("appearance").is_none());
+    let older: FriendlyObject = serde_json::from_value(empty).unwrap();
+    assert!(older.appearance.is_empty());
+
+    let card = project(r#"<PREMIUM_EFFECT value="0"/><WATERMARK value="unknown"/>"#).unwrap();
+    let json = serde_json::to_value(&card).unwrap();
+    assert_eq!(
+        json["appearance"],
+        serde_json::json!({"premium_effect":{"id":0}})
+    );
+    assert_eq!(json["mtgo"], serde_json::json!({"WATERMARK":"unknown"}));
     assert_eq!(
         serde_json::from_value::<FriendlyObject>(json).unwrap(),
         card
