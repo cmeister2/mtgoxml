@@ -204,6 +204,42 @@ mod tests {
     use crate::avatar_assets::{self, Definition, Staging, render, shaders, texture};
     use std::fs;
 
+    /// New captures store catalog rows. Older bundles stored the renderer inputs directly.
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum CapturedAvatar {
+        /// An unmodified catalog row.
+        Card(Box<mtgoxml::FriendlyObject>),
+        /// A definition from a previously published archive.
+        Legacy(Definition),
+    }
+
+    /// Read either capture format for the optional preview test.
+    fn captured_avatars(reader: impl std::io::Read) -> Result<Vec<Definition>> {
+        serde_json::from_reader::<_, Vec<CapturedAvatar>>(reader)?
+            .into_iter()
+            .map(|row| match row {
+                CapturedAvatar::Card(card) => avatar_assets::definition(*card)?
+                    .ok_or_else(|| "expected an animated avatar in the capture".into()),
+                CapturedAvatar::Legacy(avatar) => Ok(avatar),
+            })
+            .collect()
+    }
+
+    /// A catalog row and a legacy capture supply identical renderer inputs.
+    #[test]
+    fn capture_reads_catalog_rows_and_legacy_inputs() -> Result<()> {
+        let current = br#"[{"id":10,"name":"Avatar","set":"TEST","foil":false,"types":["Vanguard"],"appearance":{"premium_effect":{"id":1}},"mtgo":{}}]"#;
+        let avatars = captured_avatars(current.as_slice())?;
+        let legacy =
+            json!([{"id":10,"name":"Avatar","premium_effect":1,"assets":avatars[0].assets}]);
+        assert_eq!(
+            avatars,
+            captured_avatars(serde_json::to_vec(&legacy)?.as_slice())?
+        );
+        Ok(())
+    }
+
     /// Exercise the complete extraction/render/codec path against an explicitly supplied capture.
     #[test]
     fn captured_effects_drive_verified_native_previews() -> Result<()> {
@@ -211,8 +247,7 @@ mod tests {
             return Ok(());
         };
         let bundle = Path::new(&bundle);
-        let avatars: Vec<Definition> =
-            serde_json::from_reader(File::open(bundle.join("avatars.json"))?)?;
+        let avatars = captured_avatars(File::open(bundle.join("avatars.json"))?)?;
         let codes: BTreeSet<_> = avatars.iter().map(|avatar| avatar.premium_effect).collect();
         let catalog = Catalog::load(bundle, codes.iter().copied())?;
         for code in &codes {

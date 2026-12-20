@@ -328,6 +328,13 @@ keeps the numeric `premium_effect` field. The catalog supplies the same ID at
 Completion metadata and digests remain in `snapshot.json` and
 the preserved avatar archive includes the same `animated-avatars.json` file.
 
+The archive's `avatars.json` contains the matching rows from `card-data.jsonl.gz`
+as a JSON array in numeric ID order. Each row uses the catalog's schema, even
+when you attach previews to a saved schema 3 catalog. For schema 4, read the
+effect ID from `appearance.premium_effect.id`. The renderer derives texture paths
+from the catalog row. The archive lists captured and missing textures in
+`assets.json`.
+
 Each index record has one of these statuses:
 
 | Status | Meaning |

@@ -416,9 +416,8 @@ fn export(directory: &Path, scope: ExportScope) -> Result<()> {
     snapshot.artwork = Some(artwork_source);
     snapshot.client_data = Some(client_data);
     if matches!(scope, ExportScope::WithAvatars) {
-        let avatars = avatar_assets::collect_definitions(&database)?;
         snapshot.animated_avatars = Some(avatar_assets::generate(
-            directory, assemblies, &snapshot, &avatars, &artwork,
+            directory, assemblies, &snapshot, &artwork,
         )?);
     }
     log::info!("Writing snapshot metadata and checksums");
@@ -452,10 +451,9 @@ fn export_avatars(directory: &Path) -> Result<()> {
         Url::parse(config_url)?,
         &read_bounded(File::open(directory.join("MTGO.exe.config"))?)?,
     )?;
-    let avatars = avatar_assets::definitions(directory, &snapshot)?;
     let agent = agent();
     let assemblies = avatar_assets::Assemblies::new(&application, &agent);
-    let metadata = avatar_assets::generate(directory, assemblies, &snapshot, &avatars, &artwork)?;
+    let metadata = avatar_assets::generate(directory, assemblies, &snapshot, &artwork)?;
     finalize_avatars(directory, metadata)?;
     println!(
         "Exported animated avatars for {}",
