@@ -121,6 +121,10 @@ stage has no counter threshold or printed range. Empty rules text stays
 empty. The level up fields stay in `mtgo` unless the ability is enabled and
 the cost and all three stages can be read.
 
+[`Room`] contains a left door and a right door. Each door has its own
+[`FaceAttributes`] with no separate catalog ID. Each group's `mtgo` map
+keeps its own unrecognized fields and values.
+
 The optional [`Component`] groups the catalog component name and version.
 A version such as `001` stays as text. A version without a text name stays
 in `mtgo`.

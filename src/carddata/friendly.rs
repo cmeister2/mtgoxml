@@ -1,8 +1,10 @@
 //! Owned, readable projections of resolved MTGO objects without losing other fields.
 
+mod faces;
 mod levels;
 mod types;
 
+pub use faces::{FaceAttributes, Room};
 pub use levels::{Level, LevelUp};
 pub use types::{CardType, Supertype};
 
@@ -357,7 +359,7 @@ impl Layout {
 /// remain distinct. `serde` serialization omits optional fields that are `None`.
 ///
 /// Printed statistics retain their source text. Separate engine values such as
-/// `POWER` and `TOUGHNESS` and all nested groups stay in `mtgo`.
+/// `POWER` and `TOUGHNESS` and unrecognized nested groups stay in `mtgo`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FriendlyObject {
@@ -453,6 +455,9 @@ pub struct FriendlyObject {
     /// Cost and stages of a complete level up ability.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub level_up: Option<Box<LevelUp>>,
+    /// Both named doors of a Room, with independent characteristics.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub room: Option<Box<Room>>,
     /// `IS_PROMO`, true for a presence flag or a positive integer.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub promo: Option<bool>,
@@ -596,6 +601,7 @@ impl ResolvedObject<'_> {
             loyalty,
             defense,
             level_up: LevelUp::take_from(&mut mtgo).map(Box::new),
+            room: Room::take_from(&mut mtgo).map(Box::new),
             promo,
             promo_label,
             printed_set,

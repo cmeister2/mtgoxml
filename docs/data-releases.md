@@ -79,6 +79,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `LOYALTY_STRING` | `loyalty` | Printed text such as `X` |
 | `DEFENSE_STRING` | `defense` | Printed text such as `4` |
 | `LEVEL_UP`, `LEVEL_UP_COST_STRING`, `LEVEL1_*` through `LEVEL3_*` | `level_up` | Cost and three stages in catalog order |
+| `IS_ROOM`, `LEFT_HALF_ATTRIBUTES_LIST`, `RIGHT_HALF_ATTRIBUTES_LIST` | `room` | Left and right doors |
 | `IS_PROMO` | `promo` | Optional boolean |
 | `PROMO_LABEL_STRING` | `promo_label` | Original label text, including an explicit empty string |
 | `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
@@ -145,6 +146,13 @@ and a printed `range`. For example, Guul Draz Assassin (36344) costs `1B` to
 level up. The second stage has `"counters_needed":2` and `"range":"2-3"`.
 If the flag is disabled or the data is incomplete or malformed, the exporter
 keeps the original properties in `mtgo`.
+
+For a Room, `room.left` and `room.right` each contain a `name` and their own
+`mtgo` map. They can also have `mana_cost`, `mana_value`, `colors` and
+`rules_text`. Grand Entryway // Elegant Rotunda (129941) has
+`"mana_cost":"1W"` on the left and `"mana_cost":"2W"` on the right.
+The exporter leaves the original properties in `mtgo` unless `IS_ROOM` is
+enabled and both groups have a text name.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers

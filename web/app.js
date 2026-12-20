@@ -323,6 +323,30 @@ function levelStats(levelUp) {
     `${level.range ?? "Base"}: ${level.power}/${level.toughness}`).join(" · ");
 }
 
+/** Display the characteristics of one nested face without inventing a catalog link. */
+function appendFace(label, face) {
+  if (!face) return;
+  const term = document.createElement("dt");
+  const description = document.createElement("dd");
+  term.textContent = label;
+  const name = face.name ?? face.CARDNAME_STRING;
+  const cost = face.mana_cost ?? face.MANA_COST_STRING;
+  const rules = face.rules_text ?? face.REAL_ORACLETEXT_STRING;
+  if (typeof name === "string") description.append(name);
+  if (typeof cost === "string" && cost) {
+    const mana = document.createElement("span");
+    renderManaCost(mana, cost);
+    description.append(" ", mana);
+  }
+  if (typeof rules === "string" && rules) {
+    const text = document.createElement("div");
+    text.className = "source-text";
+    renderText(text, rules);
+    description.append(text);
+  }
+  if (description.childNodes.length) elements["card-fields"].append(term, description);
+}
+
 /** Render the selected object without interpreting any source property as HTML. */
 function renderCard(record) {
   const mtgo = record.mtgo || {};
@@ -382,6 +406,10 @@ function renderCard(record) {
       renderText(description, value);
     } else description.textContent = displayValue(value);
     elements["card-fields"].append(term, description);
+  }
+  if (record.room || flagValue(mtgo.IS_ROOM)) {
+    appendFace("Left door", record.room?.left ?? mtgo.LEFT_HALF_ATTRIBUTES_LIST);
+    appendFace("Right door", record.room?.right ?? mtgo.RIGHT_HALF_ATTRIBUTES_LIST);
   }
   elements["card-name"].textContent = record.name;
   renderText(elements["rules-text"], record.rules_text || "No rules text.");
