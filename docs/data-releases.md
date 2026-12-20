@@ -89,6 +89,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | Numbered subtype strings | `subtypes` | Ordered array of display names |
 | `COLOR_INDICATOR` | `color_indicator` | Printed colors in WUBRG order |
 | `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
+| Face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
 with an unfamiliar value or representation remains in `mtgo`, without an invented
@@ -169,6 +170,34 @@ the release files. Older snapshots remain readable without this object.
 The format supports streaming through tools such as `jq` without reading a
 single enclosing array. For example, `gzip -dc card-data.jsonl.gz | head -n 1`
 prints the first object.
+
+### Links between objects
+
+Each `relationships` value identifies a target by its catalog ID. The exporter
+keeps all original references in `mtgo`, even when a link resolves. It omits
+individual links with missing or ambiguous targets or malformed values. It
+omits `relationships` if no link resolves.
+
+| Field | Source in `mtgo` | How to find the target |
+| --- | --- | --- |
+| `other_face` | `OTHER_FACE` | Match `CARDTEXTURE_NUMBER` |
+| `split_faces` | `SPLITCARD0`, `SPLITCARD0_1` | Collect catalog IDs in source order |
+| `parent` | `SPLITCARD_PARENTCARD` | Use the catalog ID |
+| `other_half` | `SPLITCARD_OTHERCARD` | Use the catalog ID |
+| `meld_result` | `MELDED_SIDE` | Match `CARDTEXTURE_NUMBER` |
+| `meld_a` | `MELD_A_SIDE` | Match `CARDTEXTURE_NUMBER` |
+| `meld_b` | `MELD_B_SIDE` | Match `CARDTEXTURE_NUMBER` |
+
+For example, Ludevic's Test Subject (42336) references texture 84668, so its
+`other_face` is 42334. Stand // Deliver (15023) has `"split_faces":[14947,14949]`.
+Brisela (61096), Gisela (61100), and Bruna (61098) each declare the same group.
+
+```json
+{"meld_result":61096,"meld_a":61100,"meld_b":61098}
+```
+
+These links follow the source even when a foil refers to a nonfoil or a member
+of a meld group refers to itself. The browser hides links to the current record.
 
 ## Client data JSON Lines schema version 1
 
@@ -292,6 +321,12 @@ are mutable and have no version binding in the ClickOnce manifest, so their
 recorded SHA-256 digests describe the bytes observed during that export.
 
 ## Earlier snapshots
+
+For schema 3 files, use the
+[source mapping](#links-between-objects) to resolve links from `mtgo`. The
+browser does this automatically. It requires unique textures and a complete
+set of targets. If a record includes `relationships`, the browser also compares
+the exported links with the source references.
 
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
 `FRAMESTYLE` in the table above under their original names in `mtgo`.

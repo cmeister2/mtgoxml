@@ -14,6 +14,12 @@ function card(id, name, fields = {}) {
     mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD" }, ...fields };
 }
 
+const meld = {
+  meld_result: { id: 61096, name: "Brisela, Voice of Nightmares", shard: 4 },
+  meld_a: { id: 61100, name: "Gisela, the Broken Blade", shard: 4 },
+  meld_b: { id: 61098, name: "Bruna, the Fading Light", shard: 4 },
+};
+
 const shards = {
   "00": { objects: { "Mystical Tutor": [
     card(101, "Mystical Tutor", { art_url: artworkUrl,
@@ -76,6 +82,13 @@ const shards = {
         STARTING_HAND_SIZE_CHANGE: "0", STARTING_LIFE_TOTAL_CHANGE: "0" },
     })],
   }, relations: {} },
+  "04": { objects: {
+    [meld.meld_result.name]: [
+      card(61096, meld.meld_result.name), card(61097, meld.meld_result.name, { foil: true }),
+    ],
+    [meld.meld_a.name]: [card(61100, meld.meld_a.name)],
+    [meld.meld_b.name]: [card(61098, meld.meld_b.name)],
+  }, relations: { "61096": meld, "61097": meld, "61098": meld, "61100": meld } },
 };
 // Explicit shard addresses and relationships test the browser contract; Rust tests
 // cover generating those addresses and resolving the original MTGO references.
@@ -86,6 +99,7 @@ const index = [
   ["Literal <img> example", 3, 1], ["Avatar - Éowyn & Co.", 3, 1],
   ["Nissa, Steward of Elements", 3, 1], ["Nethroi, Apex of Death", 3, 1], ["Invasion of Ravnica", 3, 1],
   ["Avatar - Congress", 3, 1],
+  ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
   schema_version: 1, application_version: "1.2.3.4",
@@ -232,6 +246,24 @@ test("split cards expose both components and their parent", async ({ page }) => 
   await expect(page.locator("#card-name")).toHaveText("Fire");
   expect((await rawObject(page)).id).toBe(402);
   await expect(page.locator("#related-links").getByRole("link", { name: /Fire \/\/ Ice/ })).toBeVisible();
+});
+
+test("meld links follow each declared printing and omit the selected ID", async ({ page }) => {
+  await openCatalog(page);
+  await chooseName(page, "Brisela", meld.meld_result.name);
+  const links = page.locator("#related-links").getByRole("link");
+  await expect(links).toHaveCount(2);
+  await links.filter({ hasText: /Meld component A: Gisela/ }).click();
+  await expect(page.locator("#printing")).toHaveValue("61100");
+  await links.filter({ hasText: /Meld component B: Bruna/ }).click();
+  await expect(page.locator("#printing")).toHaveValue("61098");
+  await links.filter({ hasText: /Meld result: Brisela/ }).click();
+  await expect(page.locator("#printing")).toHaveValue("61096");
+
+  await page.locator("#printing").selectOption("61097");
+  await expect(links).toHaveCount(3);
+  await links.filter({ hasText: /Meld result: Brisela/ }).click();
+  await expect(page.locator("#printing")).toHaveValue("61096");
 });
 
 test("printing share links work under a GitHub Pages project prefix", async ({ page }) => {

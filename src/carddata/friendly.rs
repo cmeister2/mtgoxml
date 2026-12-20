@@ -6,7 +6,7 @@ pub use types::{CardType, Supertype};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{CatalogId, Error, ResolvedObject, ResolvedValue};
+use super::{CatalogId, Error, Relationships, ResolvedObject, ResolvedValue};
 
 /// One of Magic's five colors, ordered white, blue, black, red, then green.
 ///
@@ -297,6 +297,13 @@ pub struct FriendlyObject {
     /// `FRAMESTYLE`, with a name only when a caller supplies it.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub frame_style: Option<FrameStyle>,
+    /// Links added by [`ResolvedObject::friendly_with_relationships`].
+    /// The original MTGO references remain in [`Self::mtgo`].
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Relationships::is_empty")
+    )]
+    pub relationships: Relationships,
     /// Every effective field not consumed by a recognized friendly alias.
     ///
     /// Source names, numeric-looking strings, empty text, flags, and nested
@@ -316,7 +323,8 @@ impl ResolvedObject<'_> {
     /// Successfully promoted fields, including `IS_FOIL`, are removed from the
     /// retained MTGO map. Unfamiliar optional values stay there unchanged.
     /// Color lists are deduplicated into WUBRG order. Artwork URLs remain absent
-    /// until resolved separately. This method performs no network requests.
+    /// until resolved separately. For catalog links, use
+    /// [`Self::friendly_with_relationships`]. This method performs no network requests.
     ///
     /// # Errors
     /// Returns the invalid-foil errors described by [`Self::is_foil`].
@@ -395,6 +403,7 @@ impl ResolvedObject<'_> {
             hand_modifier,
             life_modifier,
             frame_style,
+            relationships: Relationships::default(),
             mtgo,
         })
     }
@@ -445,7 +454,7 @@ fn parse_signed(value: &str) -> Option<i32> {
 }
 
 /// Recognize unsigned ASCII decimal text without trimming or accepting other syntax.
-fn parse_unsigned(value: &str) -> Option<u64> {
+pub(super) fn parse_unsigned(value: &str) -> Option<u64> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
