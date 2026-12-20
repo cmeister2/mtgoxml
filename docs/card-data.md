@@ -103,7 +103,9 @@ The projection makes no network requests.
 The `object_type` field contains the original MTGO code, such as `CARD` or `TCKT`.
 The `types` list contains the enabled [`CardType`] values in declaration order.
 For example, an artifact creature token has both `Artifact` and `Creature`.
-Objects without recognized type flags have an empty list.
+Objects without recognized type flags have an empty list. The `supertypes` list
+uses [`Supertype`] values in the order Basic, Legendary, Snow, and World.
+Each list depends only on its own effective flags.
 
 Printed statistics (`power_toughness`, `loyalty`, and `defense`) preserve text
 such as `*/1+*` and `X`. The fields `printed_set`, `alternate_name`, and

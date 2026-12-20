@@ -9,7 +9,7 @@ mod set_metadata;
 
 pub use database::{CardDatabase, CardView, ResolvedObject, ResolvedValue};
 pub use error::Error;
-pub use friendly::{CardType, Color, FrameStyle, FriendlyObject, FriendlyValue, Rarity};
+pub use friendly::{CardType, Color, FrameStyle, FriendlyObject, FriendlyValue, Rarity, Supertype};
 pub use model::{CardDataFile, CardSet, CatalogId, DigitalObject, FieldValue, LookupTable};
 pub use set_metadata::SetMetadata;
 

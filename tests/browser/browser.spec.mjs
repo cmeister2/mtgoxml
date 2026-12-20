@@ -64,7 +64,7 @@ const shards = {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X" },
     })],
     "Nethroi, Apex of Death": [card(80905, "Nethroi, Apex of Death", {
-      types: ["Creature"],
+      supertypes: ["Legendary"], types: ["Creature"],
       object_type: "CARD", power_toughness: "5/5", alternate_name: "Biollante, Plant Beast Form",
       set: "PRM", printed_set: "IKO", promo: true, frame_style: { id: 77, name: "IKOShowcaseToho" }, mtgo: {},
     })],
@@ -192,6 +192,7 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await chooseName(page, "Nethroi, Apex of Death");
   await expect(field("Loyalty")).toHaveCount(0);
   await expect(field("Object type")).toHaveText("CARD");
+  await expect(field("Supertypes")).toHaveText("Legendary");
   await expect(field("Card types")).toHaveText("Creature");
   await expect(field("Power / toughness")).toHaveText("5/5");
   await expect(field("Alternate name")).toHaveText("Biollante, Plant Beast Form");

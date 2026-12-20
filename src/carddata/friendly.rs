@@ -2,7 +2,7 @@
 
 mod types;
 
-pub use types::CardType;
+pub use types::{CardType, Supertype};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -243,6 +243,12 @@ pub struct FriendlyObject {
     /// `DIGITAL_OBJECT_TYPE_CODE_STRING`, such as `CARD`, `SUBC`, or `TCKT`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub object_type: Option<String>,
+    /// Enabled supertypes in display order. Empty lists are omitted from JSON.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub supertypes: Vec<Supertype>,
     /// Enabled Magic types in display order. Empty lists are omitted from JSON.
     #[cfg_attr(
         feature = "serde",
@@ -334,6 +340,7 @@ impl ResolvedObject<'_> {
         let alternate_name = take_text(&mut mtgo, "ALT_NAME_STRING");
         let interchangeable_name = take_text(&mut mtgo, "INTERCHANGEABLE_NAME_STRING");
         let untradable = take_integer_flag(&mut mtgo, "UNTRADABLE");
+        let supertypes = types::take_supertypes(&mut mtgo);
         let types = types::take_types(&mut mtgo);
         let hand_modifier = take_parsed(&mut mtgo, "STARTING_HAND_SIZE_CHANGE", parse_signed);
         let life_modifier = take_parsed(&mut mtgo, "STARTING_LIFE_TOTAL_CHANGE", parse_signed);
@@ -362,6 +369,7 @@ impl ResolvedObject<'_> {
             rarity,
             foil,
             object_type,
+            supertypes,
             types,
             power_toughness,
             loyalty,

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
     CardDataFile, CardDatabase, CardType, Color, Error, FrameStyle, FriendlyObject, FriendlyValue,
-    Rarity,
+    Rarity, Supertype,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -424,5 +424,58 @@ fn serializes_magic_types_only_when_present() {
             .unwrap()
             .types
             .is_empty()
+    );
+}
+
+/// Snow-Covered Forest and Dark Depths share a card type but only one supertype.
+#[test]
+fn supertypes_follow_effective_flags_independently_of_types() {
+    let db = database(
+        r#"
+        <DigitalObject DigitalObjectCatalogID="DOC_5927">
+          <HAS_SNOW_TYPE value="1"/><IS_LAND/><IS_BASICLAND/>
+        </DigitalObject>
+        <DigitalObject DigitalObjectCatalogID="DOC_24583">
+          <HAS_SNOW_TYPE/><IS_LEGENDARY/><IS_LAND/>
+        </DigitalObject>
+        <DigitalObject DigitalObjectCatalogID="DOC_5928">
+          <CLONE_ID value="5927"/><IS_BASICLAND value="0"/><IS_LEGENDARY value="maybe"/>
+        </DigitalObject>"#,
+    );
+    let forest = db.object(5927).unwrap().friendly().unwrap();
+    let depths = db.object(24583).unwrap().friendly().unwrap();
+    assert_eq!(forest.types, [CardType::Land]);
+    assert_eq!(forest.types, depths.types);
+    assert_eq!(forest.supertypes, [Supertype::Basic, Supertype::Snow]);
+    assert_eq!(depths.supertypes, [Supertype::Legendary, Supertype::Snow]);
+    assert!(forest.mtgo.is_empty());
+    let clone = db.object(5928).unwrap().friendly().unwrap();
+    assert_eq!(clone.supertypes, [Supertype::Snow]);
+    assert_eq!(
+        clone.mtgo["IS_LEGENDARY"],
+        FriendlyValue::Text("maybe".into())
+    );
+    assert!(!clone.mtgo.contains_key("IS_BASICLAND"));
+    assert!(project("<IS_LAND/>").unwrap().supertypes.is_empty());
+    assert_eq!(
+        project("<IS_ENCHANT_WORLD/>").unwrap().supertypes,
+        [Supertype::World]
+    );
+}
+
+/// The JSON array uses printed names, with no placeholder for missing flags.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_only_enabled_supertypes() {
+    let depths = project("<HAS_SNOW_TYPE/><IS_LEGENDARY/>").unwrap();
+    assert_eq!(
+        serde_json::to_value(depths).unwrap()["supertypes"],
+        serde_json::json!(["Legendary", "Snow"])
+    );
+    assert!(
+        serde_json::to_value(project("").unwrap())
+            .unwrap()
+            .get("supertypes")
+            .is_none()
     );
 }
