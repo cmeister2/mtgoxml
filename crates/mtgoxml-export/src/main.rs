@@ -34,7 +34,7 @@ mod release_notes;
 mod site;
 /// Record and asset changes between two exports.
 mod snapshot_diff;
-/// Available store artwork URLs resolved from the captured client configuration.
+/// Store artwork URLs and availability checks for the captured client configuration.
 mod store_images;
 
 /// Version of the published JSON representation.
@@ -873,11 +873,8 @@ fn write_release_files(directory: &Path, snapshot: &Snapshot) -> Result<()> {
         writeln!(checksums, "{digest}  {name}")?;
         digests.insert(name.to_owned(), digest);
     }
-    if let Some(client_data) = &snapshot.client_data
-        && (client_data.schema_version != 1
-            || client_data.unresolved_style_count > client_data.card_styles.record_count)
-    {
-        return Err("invalid auxiliary export metadata".into());
+    if let Some(client_data) = &snapshot.client_data {
+        client_data.validate()?;
     }
     if let Some(avatars) = &snapshot.animated_avatars {
         // Verify optional avatar completion before publishing its counts and release checksums.
@@ -1358,6 +1355,7 @@ mod tests {
             card_styles: source.clone(),
             image_names: source,
             unresolved_style_count: 1,
+            unchecked_store_image_count: Some(2),
         });
         save_metadata(&capture.path, &metadata).unwrap();
         fs::write(capture.path.join("card-data.jsonl.gz"), b"card projection").unwrap();
@@ -1376,6 +1374,7 @@ mod tests {
         let notes = fs::read_to_string(capture.path.join("release-notes.md")).unwrap();
         assert!(notes.contains("- 2 card styles"));
         assert!(notes.contains("- 2 store image records"));
+        assert!(notes.contains("Records with unchecked image URLs: 2"));
     }
 
     /// Checksums cover all published source and data assets, including completed metadata.

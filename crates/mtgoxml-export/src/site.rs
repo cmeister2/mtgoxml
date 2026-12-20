@@ -308,11 +308,7 @@ pub(super) fn verify_completion(
     }
     if let Some(client_data) = &snapshot.client_data {
         // Auxiliary release data is optional, but a declared bundle must be coherent.
-        if client_data.schema_version != 1
-            || client_data.unresolved_style_count > client_data.card_styles.record_count
-        {
-            return Err("invalid client-data schema version or unresolved style count".into());
-        }
+        client_data.validate()?;
         for (name, source) in [
             ("CardStyle.xml", &client_data.card_styles),
             ("DigitalObjectImageNames.xml", &client_data.image_names),
@@ -617,6 +613,7 @@ mod tests {
                     record_count: 1,
                 },
                 unresolved_style_count: 1,
+                unchecked_store_image_count: None,
             });
             save_capture_checksums(&input, &metadata);
             (input, metadata)
@@ -1350,6 +1347,7 @@ mod tests {
         for variant in [
             "schema",
             "count",
+            "unchecked images",
             "style source",
             "image source",
             "source URL",
@@ -1364,6 +1362,10 @@ mod tests {
                 "schema" => client_data.schema_version = 2,
                 "count" => {
                     client_data.unresolved_style_count = client_data.card_styles.record_count + 1
+                }
+                "unchecked images" => {
+                    client_data.unchecked_store_image_count =
+                        Some(client_data.image_names.record_count + 1)
                 }
                 "style source" => client_data.card_styles.source_sha256 = "0".repeat(64),
                 "image source" => client_data.image_names.source_sha256 = "0".repeat(64),

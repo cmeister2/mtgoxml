@@ -4,6 +4,9 @@
 {% if snapshot.client_data is defined and snapshot.client_data is not none %}
 - {{ snapshot.client_data.card_styles.record_count }} card styles
 - {{ snapshot.client_data.image_names.record_count }} store image records
+{% if snapshot.client_data.unchecked_store_image_count is defined and snapshot.client_data.unchecked_store_image_count %}
+  - Records with unchecked image URLs: {{ snapshot.client_data.unchecked_store_image_count }}
+{% endif %}
 {% endif %}
 {% if snapshot.animated_avatars is defined and snapshot.animated_avatars is not none %}
 - {{ snapshot.animated_avatars.rendered_count }} rendered animated avatars (of {{ snapshot.animated_avatars.definition_count }} total definitions)

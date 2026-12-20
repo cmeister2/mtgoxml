@@ -153,14 +153,20 @@ the object's declaring set, inherited display name, and the ordered rules in
 matched; `""` means the winning rule deliberately produced an empty name. These
 values remain distinct.
 
-`image_url` contains the final image URL from an HTTP HEAD request during export.
-The exporter uses `store2ArtSubPath` from the captured `MTGO.exe.config` and preserves the generated filename's case.
-It uses HTTPS for the official MTGO artwork host.
-Repeated filenames share one request result within an export.
+The exporter builds store image URLs from `store2ArtSubPath` in the verified `MTGO.exe.config`.
+It preserves the case of the generated filename and uses HTTPS for the official MTGO artwork host.
+It normally sends one HEAD request per distinct filename and writes the final URL to `image_url`.
+
+If the certificate for `mtgo.patch.daybreakgames.com` expires, the exporter warns once and stops sending store image requests for that export.
+It keeps earlier results and uses the configured HTTPS URLs for the remaining filenames.
+These links can point to unavailable images.
+`snapshot.json` reports the number of affected rows in `client_data.unchecked_store_image_count`.
+The exporter omits this field when no rows need this fallback.
+Each new export tries HTTPS again.
 
 `image_url: null` means that the exporter finds no available image.
 This occurs for absent or empty filenames, unconfigured store directories, or HTTP 404 or 410 responses.
-Other HTTP errors and network failures stop the export.
+Other HTTP errors, certificate errors and network failures stop the export.
 Responses without image content also stop the export.
 An available URL identifies the image at export time. The CDN can change afterward.
 The release contains the URLs, but it does not contain the image bytes.

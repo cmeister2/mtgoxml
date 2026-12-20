@@ -35,6 +35,8 @@ same release and `Success` gates. Other jobs test their selected packages withou
 
 The `JSONL artifacts` CI job generates data for every pull request and push to `main`.
 It captures the current upstream MTGO manifests and exports three compressed JSON Lines files, including store image URLs.
+If the official artwork certificate expires, the job keeps the configured HTTPS links.
+The [snapshot](data-releases.md#client-data-json-lines-schema-version-1) and release notes report the number of store records with unchecked URLs.
 The downloadable `mtgo-jsonl-<commit>` artifact also contains captured manifests, source XML, artwork configuration, metadata, and checksums.
 GitHub retains the artifact for seven days. This job does not render avatars or publish a data release.
 The release and `Success` jobs require a successful JSONL export and artifact upload.
