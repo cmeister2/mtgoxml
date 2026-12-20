@@ -100,6 +100,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `TITLE_ICON` | `layout.title_icon` | `TitleIcon` ID and optional name |
 | `TEXT_POSITION` | `layout.text_position` | `CardTextPosition` ID and optional name |
 | `IS_FRONT_FACE`, `IS_BACK_FACE` | `layout.face` | `"front"` or `"back"` |
+| `MODAL_FACE_HINTTEXT_STRING` | `layout.modal_hint` | Text describing the other modal face |
 | Clone, face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -202,6 +203,13 @@ flag or a positive integer enables a side. Missing flags, zero and negative
 integers leave a side disabled. When either flag is malformed or both sides
 have the same state, the original fields stay in `mtgo`. Use `relationships`
 for links to other faces.
+
+The `layout.modal_hint` field retains MTGO's text about the opposite face.
+Emeria's Call (82959) has `"modal_hint":"Land\\n{T}: Add {W}."`.
+Its back face, Emeria, Shattered Skyclave (82961), has
+`"modal_hint":"Sorcery\\n{4}{W}{W}{W}"`. The browser formats these line breaks
+and symbols. The catalog keeps `IS_MODAL_DOUBLE_FACED_CARD` in `mtgo` and
+uses `layout.form_factor` for the client's form factor.
 
 `art_url` follows the client's primary artwork selection using the inherited art ID,
 effective frame style, and card properties. Some styles provide an artwork crop;
@@ -408,7 +416,7 @@ set of targets. If a record includes `relationships`, the browser also compares
 the exported links with the source references.
 
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
-`IS_BACK_FACE` in the table above under their original names in `mtgo`.
+`MODAL_FACE_HINTTEXT_STRING` in the table above under their original names in `mtgo`.
 Schema 4 moves recognized values out of `mtgo` without duplicating them.
 For example, read `appearance.frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
 The browser and avatar commands accept both schemas. A fresh export from a

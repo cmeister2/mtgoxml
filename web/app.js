@@ -331,6 +331,7 @@ function renderCard(record) {
   const componentName = record.component?.name ?? mtgo.COMPONENT_NAME_STRING;
   const componentVersion = record.component?.version ?? mtgo.COMPONENT_VERSION_STRING;
   const face = record.layout?.face ?? legacyFace(mtgo);
+  const modalHint = record.layout?.modal_hint ?? mtgo.MODAL_FACE_HINTTEXT_STRING;
   const optional = [
     ["Color indicator", record.color_indicator],
     ["Supertypes", record.supertypes?.join(" ")],
@@ -345,6 +346,7 @@ function renderCard(record) {
     ["Title icon", enumLabel(record.layout?.title_icon, mtgo.TITLE_ICON)],
     ["Text position", enumLabel(record.layout?.text_position, mtgo.TEXT_POSITION)],
     ["Face", face === "front" ? "Front" : face === "back" ? "Back" : undefined],
+    ["Modal hint", typeof modalHint === "string" && modalHint ? modalHint : undefined],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
     ["Defense", record.defense ?? mtgo.DEFENSE_STRING],
@@ -367,7 +369,10 @@ function renderCard(record) {
     const description = document.createElement("dd");
     term.textContent = label;
     if (label === "Mana cost") renderManaCost(description, value);
-    else description.textContent = displayValue(value);
+    else if (label === "Modal hint") {
+      description.classList.add("source-text");
+      renderText(description, value);
+    } else description.textContent = displayValue(value);
     elements["card-fields"].append(term, description);
   }
   elements["card-name"].textContent = record.name;

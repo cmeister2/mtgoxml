@@ -317,6 +317,9 @@ pub struct Layout {
     /// The side declared by the face flags, independent of links to other objects.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub face: Option<CardFace>,
+    /// The hint about the other modal face, with MTGO formatting preserved.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub modal_hint: Option<String>,
 }
 
 impl Layout {
@@ -326,6 +329,7 @@ impl Layout {
             && self.title_icon.is_none()
             && self.text_position.is_none()
             && self.face.is_none()
+            && self.modal_hint.is_none()
     }
 
     /// Move recognized layout fields out of the source map, leaving unfamiliar values intact.
@@ -338,6 +342,7 @@ impl Layout {
             text_position: take_parsed(fields, "TEXT_POSITION", parse_signed)
                 .map(|id| TextPosition { id, name: None }),
             face: CardFace::take_from(fields),
+            modal_hint: take_text(fields, "MODAL_FACE_HINTTEXT_STRING"),
         }
     }
 }

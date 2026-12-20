@@ -131,8 +131,8 @@ fields distinguish an explicit zero from a missing value.
 
 [`Appearance`] groups `frame_style`, `watermark`, `security_stamp`, `border_color`,
 and `premium_effect`. [`Layout`] groups `form_factor`, `title_icon`, `text_position`,
-and `face`. Each field is independent. For example, a title icon can appear
-without a form factor. JSON omits each group when it is empty.
+`face`, and `modal_hint`. Each field is independent. For example, a title icon
+can appear without a form factor. JSON omits each group when it is empty.
 
 For client enums, the library supplies the ID. The exporter adds the name
 when the matching client defines it.
@@ -142,6 +142,10 @@ The optional [`CardFace`] in `layout.face` serializes as `"front"` or `"back"`.
 Exactly one of `IS_FRONT_FACE` and `IS_BACK_FACE` must be enabled. The original
 fields stay in `mtgo` when either is malformed or both are enabled or disabled.
 Other-face links are independent of these flags.
+
+The optional `layout.modal_hint` preserves `MODAL_FACE_HINTTEXT_STRING` exactly,
+including mana symbols, line break markers and empty text. The separate
+`IS_MODAL_DOUBLE_FACED_CARD` flag stays in `mtgo`.
 
 `appearance.frame_style` records the original `FRAMESTYLE` ID before the client
 applies rendering overrides. An explicit `appearance.watermark` ID of zero
