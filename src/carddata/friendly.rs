@@ -175,26 +175,37 @@ pub struct Component {
     pub version: Option<String>,
 }
 
-/// The catalog's frame style before the client applies rendering overrides.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct FrameStyle {
-    /// Original `FRAMESTYLE` ID, even if the client has no name for this value.
-    pub id: i32,
-    /// The `CardFrameStyle` name from the matching client version, when available.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub name: Option<String>,
+/// Define distinct Rust types for IDs that belong to different client enums.
+macro_rules! client_enum {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+        pub struct $name {
+            /// Original catalog ID, even when the client has no name for it.
+            pub id: i32,
+            /// The enum name from the matching client version, when available.
+            #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+            pub name: Option<String>,
+        }
+    };
 }
 
-/// The watermark on a printing, including an explicit ID of zero for no watermark.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Watermark {
-    /// Original `WATERMARK` ID, even if the client has no name for this value.
-    pub id: i32,
-    /// The `CardWatermark` name from the matching client version, when available.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub name: Option<String>,
+client_enum! {
+    /// The catalog's frame style before the client applies rendering overrides.
+    FrameStyle
+}
+client_enum! {
+    /// The watermark on a printing, including an explicit ID of zero for no watermark.
+    Watermark
+}
+client_enum! {
+    /// The security stamp on a printing (`CardSecurityStamp`).
+    SecurityStamp
+}
+client_enum! {
+    /// The border color on a printing (`CardBorderColor`).
+    BorderColor
 }
 
 /// A readable, owned view of a resolved card, token, product, or other object.
@@ -331,6 +342,12 @@ pub struct FriendlyObject {
     /// `WATERMARK`, with a name only when a caller supplies it.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub watermark: Option<Watermark>,
+    /// The catalog's `SECURITY_STAMP` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub security_stamp: Option<SecurityStamp>,
+    /// The catalog's `BORDER_COLOR` ID and optional name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub border_color: Option<BorderColor>,
     /// Links added by [`ResolvedObject::friendly_with_relationships`].
     /// The original MTGO references remain in [`Self::mtgo`].
     #[cfg_attr(
@@ -351,8 +368,8 @@ impl ResolvedObject<'_> {
     /// See [`FriendlyObject`] for the complete property mapping. A text
     /// `CARDSETNAME_STRING` supplies the set code. If it is absent or has another
     /// representation, the source fragment supplies the set code.
-    /// The catalog supplies frame and watermark IDs. To add their names, use
-    /// `CardFrameStyle` and `CardWatermark` from the same client version.
+    /// The catalog supplies IDs for client enums. To add names, use the
+    /// enum declarations from the same client version.
     ///
     /// Successfully promoted fields, including `IS_FOIL`, are removed from the
     /// retained MTGO map. Unfamiliar optional values stay there unchanged.
@@ -407,6 +424,10 @@ impl ResolvedObject<'_> {
             .map(|id| FrameStyle { id, name: None });
         let watermark = take_parsed(&mut mtgo, "WATERMARK", parse_signed)
             .map(|id| Watermark { id, name: None });
+        let security_stamp = take_parsed(&mut mtgo, "SECURITY_STAMP", parse_signed)
+            .map(|id| SecurityStamp { id, name: None });
+        let border_color = take_parsed(&mut mtgo, "BORDER_COLOR", parse_signed)
+            .map(|id| BorderColor { id, name: None });
         let set = self.set_code().to_owned();
         let source_set = (self.set().id != set).then(|| self.set().id.clone());
         take_text(&mut mtgo, "CARDSETNAME_STRING");
@@ -449,6 +470,8 @@ impl ResolvedObject<'_> {
             life_modifier,
             frame_style,
             watermark,
+            security_stamp,
+            border_color,
             relationships: Relationships::default(),
             mtgo,
         })

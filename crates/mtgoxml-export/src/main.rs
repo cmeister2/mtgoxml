@@ -654,6 +654,12 @@ fn write_database(
         if let Some(watermark) = &mut friendly.watermark {
             watermark.name = names.watermarks.get(&watermark.id).cloned();
         }
+        if let Some(stamp) = &mut friendly.security_stamp {
+            stamp.name = names.security_stamps.get(&stamp.id).cloned();
+        }
+        if let Some(border) = &mut friendly.border_color {
+            border.name = names.border_colors.get(&border.id).cloned();
+        }
         friendly.art_url = artwork.for_object(&object).map(|url| url.to_string());
         serde_json::to_writer(&mut gzip, &friendly)?;
         writeln!(gzip)?;
@@ -1288,7 +1294,8 @@ mod tests {
         database.insert(&application, CardDataFile::parse(r#"<CardSet id="TEST" age="7" cardsetType="future">
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/><WATERMARK value="14"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/><WATERMARK value="14"/>
+            <SECURITY_STAMP value="1"/><BORDER_COLOR value="2"/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><WATERMARK value="0"/><OTHER_FACE value="50"/></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><WATERMARK value="9999"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
@@ -1301,6 +1308,8 @@ mod tests {
                 (263, "TRKLCARSShowcase".to_owned()),
             ]),
             watermarks: BTreeMap::from([(0, "None".to_owned()), (14, "GuildGolgari".to_owned())]),
+            security_stamps: BTreeMap::from([(1, "OvalFoil".to_owned())]),
+            border_colors: BTreeMap::from([(2, "White".to_owned())]),
         };
         write_database(&mut first, &database, &artwork, &names).unwrap();
         write_database(&mut second, &database, &artwork, &names).unwrap();
@@ -1346,6 +1355,14 @@ mod tests {
             serde_json::json!({"id":263, "name":"TRKLCARSShowcase"})
         );
         assert_eq!(objects[4]["frame_style"], serde_json::json!({"id":9999}));
+        assert_eq!(
+            objects[2]["security_stamp"],
+            serde_json::json!({"id":1,"name":"OvalFoil"})
+        );
+        assert_eq!(
+            objects[2]["border_color"],
+            serde_json::json!({"id":2,"name":"White"})
+        );
         assert!(objects[0].get("watermark").is_none());
         assert!(objects[2]["mtgo"].get("WATERMARK").is_none());
         assert_eq!(

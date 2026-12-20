@@ -694,3 +694,18 @@ fn watermark_accepts_only_signed_integer_ids() {
         assert!(object.mtgo.contains_key("WATERMARK"));
     }
 }
+
+/// Preserve explicit zero and unknown IDs without inferring foil status.
+#[test]
+fn stamp_and_border_preserve_their_own_ids() {
+    let card = project(r#"<SECURITY_STAMP value="0"/><BORDER_COLOR value="9999"/>"#).unwrap();
+    assert_eq!(card.security_stamp.unwrap().id, 0);
+    assert_eq!(card.border_color.unwrap().id, 9999);
+    assert!(card.mtgo.is_empty());
+    assert!(!card.foil);
+
+    let bad = project(r#"<SECURITY_STAMP/><BORDER_COLOR value="invalid"/>"#).unwrap();
+    assert!(bad.security_stamp.is_none());
+    assert!(bad.border_color.is_none());
+    assert_eq!(bad.mtgo.len(), 2);
+}

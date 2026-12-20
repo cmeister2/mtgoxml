@@ -284,11 +284,7 @@ impl<'a> Assemblies<'a> {
                 names
             }
         };
-        log::info!(
-            "Read {} frame styles and {} watermarks from {ATTRIBUTES}",
-            names.frame_styles.len(),
-            names.watermarks.len()
-        );
+        log::info!("Read catalog enum names from {ATTRIBUTES}");
         Ok(names)
     }
 
