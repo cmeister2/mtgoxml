@@ -57,13 +57,14 @@ const shards = {
       flavor_text: 'Plain @i<img src=x onerror="window.flavorWasExecuted=true">@i\\n@-Attribution',
     })],
     "Avatar - Éowyn & Co.": [card(901, "Avatar - Éowyn & Co.", {
-      set: "CC", object_type: "CARD", vanguard: true, untradable: true,
+      set: "CC", object_type: "CARD", types: ["Vanguard"], untradable: true,
       hand_modifier: 1, life_modifier: -2, frame_style: { id: 11, name: "VanguardAvatar" }, mtgo: {},
     })],
     "Nissa, Steward of Elements": [card(64010, "Nissa, Steward of Elements", {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", FRAMESTYLE: "34", LOYALTY_STRING: "X" },
     })],
     "Nethroi, Apex of Death": [card(80905, "Nethroi, Apex of Death", {
+      types: ["Creature"],
       object_type: "CARD", power_toughness: "5/5", alternate_name: "Biollante, Plant Beast Form",
       set: "PRM", printed_set: "IKO", promo: true, frame_style: { id: 77, name: "IKOShowcaseToho" }, mtgo: {},
     })],
@@ -191,6 +192,7 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await chooseName(page, "Nethroi, Apex of Death");
   await expect(field("Loyalty")).toHaveCount(0);
   await expect(field("Object type")).toHaveText("CARD");
+  await expect(field("Card types")).toHaveText("Creature");
   await expect(field("Power / toughness")).toHaveText("5/5");
   await expect(field("Alternate name")).toHaveText("Biollante, Plant Beast Form");
   await expect(field("Frame style")).toHaveText("IKOShowcaseToho (77)");
@@ -204,7 +206,8 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Frame style")).toHaveText("137");
 
   await chooseName(page, "Avatar - Congress");
-  await expect(field("Vanguard")).toHaveText("Yes");
+  await expect(field("Card types")).toHaveText("Vanguard");
+  await expect(field("Vanguard")).toHaveCount(0);
   await expect(field("Starting hand size change")).toHaveText("0");
   await expect(field("Starting life total change")).toHaveText("0");
 });
@@ -458,7 +461,8 @@ test.describe("Vanguard gallery", () => {
     await expect(page.locator("#card-name")).toHaveText("Avatar - Éowyn & Co.");
     await expect(page.locator("#printing")).toHaveValue("901");
     await expect(page.locator("#include-other")).not.toBeChecked();
-    await expect(page.locator('#card-fields dt:text-is("Vanguard") + dd')).toHaveText("Yes");
+    await expect(page.locator('#card-fields dt:text-is("Card types") + dd')).toHaveText("Vanguard");
+    await expect(page.locator('#card-fields dt:text-is("Vanguard")')).toHaveCount(0);
     await expect(page.locator('#card-fields dt:text-is("Starting hand size change") + dd')).toHaveText("+1");
     await expect(page.locator('#card-fields dt:text-is("Starting life total change") + dd')).toHaveText("-2");
   });

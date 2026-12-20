@@ -52,8 +52,8 @@ end with LF. Newlines inside strings are escaped, so each record stays on one
 physical line:
 
 ```jsonl
-{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","frame_style":{"id":3,"name":"Modern"},"mtgo":{}}
-{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","frame_style":{"id":3,"name":"Modern"},"mtgo":{"CLONE_ID":"33914"}}
+{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"frame_style":{"id":3,"name":"Modern"},"mtgo":{}}
+{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"frame_style":{"id":3,"name":"Modern"},"mtgo":{"CLONE_ID":"33914"}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -82,9 +82,9 @@ are resolved before the library's friendly projection assigns these aliases:
 | `ALT_NAME_STRING` | `alternate_name` | Alternate display name |
 | `INTERCHANGEABLE_NAME_STRING` | `interchangeable_name` | Name of an interchangeable card |
 | `UNTRADABLE` | `untradable` | Optional boolean |
-| `IS_VANGUARD` | `vanguard` | Optional boolean for cosmetic and playable Vanguards |
 | `STARTING_HAND_SIZE_CHANGE` | `hand_modifier` | Signed integer |
 | `STARTING_LIFE_TOTAL_CHANGE` | `life_modifier` | Signed integer |
+| Card type flags | `types` | Ordered array of Magic card types |
 | `FRAMESTYLE` | `frame_style` | Object with integer `id` and optional string `name` |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
@@ -96,10 +96,17 @@ values remain strings, presence flags serialize as `true`, and groups as objects
 Mana and rules text retain MTGO's formatting; they are not converted to Scryfall
 notation or plain Oracle text.
 
-For `promo`, `untradable`, and `vanguard`, a presence flag or a positive integer
+The `types` array lists enabled types in the order Kindred, Artifact,
+Enchantment, Land, Creature, Planeswalker, Battle, Instant, Sorcery, Conspiracy,
+Dungeon, Plane, Phenomenon, and Vanguard. Each name maps to `IS_` plus the uppercase
+name, except for `INSTANT` and `SORCERY`. A presence flag or a positive integer
+enables a type. Wall (115) has `"types":["Artifact","Creature"]`. Its token flag
+stays in `mtgo`. Products and other objects without enabled types omit `types`.
+
+For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers
 preserve an explicit zero. For example, Avatar - Grinning Demon has
-`"vanguard":true`, `"hand_modifier":-1`, and `"life_modifier":-2`.
+`"types":["Vanguard"]`, `"hand_modifier":-1`, and `"life_modifier":-2`.
 
 The exporter reads `CardFrameStyle` from the manifest-verified
 `Mtgo.Shared.Parser.Attributes.dll` for this client version. For example,

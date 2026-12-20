@@ -1,5 +1,9 @@
 //! Owned, readable projections of resolved MTGO objects without losing other fields.
 
+mod types;
+
+pub use types::CardType;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{CatalogId, Error, ResolvedObject, ResolvedValue};
@@ -239,6 +243,12 @@ pub struct FriendlyObject {
     /// `DIGITAL_OBJECT_TYPE_CODE_STRING`, such as `CARD`, `SUBC`, or `TCKT`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub object_type: Option<String>,
+    /// Enabled Magic types in display order. Empty lists are omitted from JSON.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub types: Vec<CardType>,
     /// `POWERTOUGHNESS_STRING`, including expressions such as `*/1+*`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub power_toughness: Option<String>,
@@ -263,9 +273,6 @@ pub struct FriendlyObject {
     /// `UNTRADABLE`, true for a presence flag or a positive integer.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub untradable: Option<bool>,
-    /// `IS_VANGUARD`, true for a presence flag or a positive integer.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub vanguard: Option<bool>,
     /// `STARTING_HAND_SIZE_CHANGE`, including a change of zero.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub hand_modifier: Option<i32>,
@@ -327,7 +334,7 @@ impl ResolvedObject<'_> {
         let alternate_name = take_text(&mut mtgo, "ALT_NAME_STRING");
         let interchangeable_name = take_text(&mut mtgo, "INTERCHANGEABLE_NAME_STRING");
         let untradable = take_integer_flag(&mut mtgo, "UNTRADABLE");
-        let vanguard = take_integer_flag(&mut mtgo, "IS_VANGUARD");
+        let types = types::take_types(&mut mtgo);
         let hand_modifier = take_parsed(&mut mtgo, "STARTING_HAND_SIZE_CHANGE", parse_signed);
         let life_modifier = take_parsed(&mut mtgo, "STARTING_LIFE_TOTAL_CHANGE", parse_signed);
         let frame_style = take_parsed(&mut mtgo, "FRAMESTYLE", parse_signed)
@@ -355,6 +362,7 @@ impl ResolvedObject<'_> {
             rarity,
             foil,
             object_type,
+            types,
             power_toughness,
             loyalty,
             defense,
@@ -363,7 +371,6 @@ impl ResolvedObject<'_> {
             alternate_name,
             interchangeable_name,
             untradable,
-            vanguard,
             hand_modifier,
             life_modifier,
             frame_style,

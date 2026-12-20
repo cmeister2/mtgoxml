@@ -280,10 +280,16 @@ function legacyInteger(value) {
 }
 
 /** Both presence flags and positive MTGO integers enable a property. */
-function flagLabel(value) {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+function flagValue(value) {
+  if (typeof value === "boolean") return value;
   const number = legacyInteger(value);
-  if (number !== undefined) return number >= 1 ? "Yes" : "No";
+  if (number !== undefined) return number >= 1;
+}
+
+/** Leave absent or unfamiliar flags out of the detail view. */
+function flagLabel(value) {
+  const enabled = flagValue(value);
+  if (enabled !== undefined) return enabled ? "Yes" : "No";
 }
 
 /** Use the same signed values as the Vanguard gallery, including explicit zero. */
@@ -295,6 +301,7 @@ function modifierLabel(value) {
 function renderCard(record) {
   const mtgo = record.mtgo || {};
   const frame = record.frame_style;
+  const types = record.types ?? (flagValue(mtgo.IS_VANGUARD) ? ["Vanguard"] : undefined);
   const fields = [
     ["MTGO ID", record.id], ["Set", record.set], ["Collector number", record.collector_number],
     ["Foil", record.foil ? "Yes" : "No"], ["Mana cost", record.mana_cost],
@@ -303,6 +310,7 @@ function renderCard(record) {
     ["Object type", objectType(record)],
   ];
   const optional = [
+    ["Card types", types?.join(" ")],
     ["Frame style", frame?.name ? `${frame.name} (${frame.id})` : frame?.id ?? legacyInteger(mtgo.FRAMESTYLE)],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
@@ -312,7 +320,6 @@ function renderCard(record) {
     ["Interchangeable name", record.interchangeable_name ?? mtgo.INTERCHANGEABLE_NAME_STRING],
     ["Promo", flagLabel(record.promo ?? mtgo.IS_PROMO)],
     ["Untradable", flagLabel(record.untradable ?? mtgo.UNTRADABLE)],
-    ["Vanguard", flagLabel(record.vanguard ?? mtgo.IS_VANGUARD)],
     ["Starting hand size change", modifierLabel(record.hand_modifier ?? legacyInteger(mtgo.STARTING_HAND_SIZE_CHANGE))],
     ["Starting life total change", modifierLabel(record.life_modifier ?? legacyInteger(mtgo.STARTING_LIFE_TOTAL_CHANGE))],
   ];

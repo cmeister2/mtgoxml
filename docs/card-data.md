@@ -101,11 +101,15 @@ fields and unfamiliar values, including nested groups and numeric-looking text.
 The projection makes no network requests.
 
 The `object_type` field contains the original MTGO code, such as `CARD` or `TCKT`.
+The `types` list contains the enabled [`CardType`] values in declaration order.
+For example, an artifact creature token has both `Artifact` and `Creature`.
+Objects without recognized type flags have an empty list.
+
 Printed statistics (`power_toughness`, `loyalty`, and `defense`) preserve text
 such as `*/1+*` and `X`. The fields `printed_set`, `alternate_name`, and
 `interchangeable_name` keep the printing details separate from `set` and `name`.
 
-The optional `promo`, `untradable`, and `vanguard` flags accept a presence flag
+The optional `promo` and `untradable` flags accept a presence flag
 or a signed integer. A presence flag or a positive integer means true.
 An absent flag stays absent. The signed `hand_modifier` and `life_modifier`
 fields distinguish an explicit zero from a missing value.

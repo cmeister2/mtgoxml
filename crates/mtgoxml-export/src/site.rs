@@ -868,7 +868,7 @@ mod tests {
         let directory = TestDirectory::new();
         let avatar = json!({
             "id": 10, "name": "Avatar - Test", "set": "CC", "foil": false,
-            "object_type": "CARD", "vanguard": true, "hand_modifier": 0, "life_modifier": -2,
+            "object_type": "CARD", "types": ["Vanguard"], "hand_modifier": 0, "life_modifier": -2,
             "frame_style": {"id": 11, "name": "VanguardAvatar"},
             "mtgo": {"PREMIUM_EFFECT": "9"}
         });
