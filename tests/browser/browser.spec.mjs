@@ -31,9 +31,10 @@ const shards = {
   ] }, relations: {} },
   "01": { objects: {
     "Delver of Secrets": [card(201, "Delver of Secrets", {
+      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", IS_FRONT_FACE: true, IS_BACK_FACE: "0" },
       rules_text: "Choose one @-\\n** Add {U}.\\n** Pay {#wb-} or {#bp-#bp-}. @i({p} is snow mana.)@i\\n{P} {PP} {Q} {TK} {a}",
     })],
-    "Insectile Aberration": [card(202, "Insectile Aberration", { color_indicator: ["U"] })],
+    "Insectile Aberration": [card(202, "Insectile Aberration", { color_indicator: ["U"], layout: { face: "back" } })],
   }, relations: {
     "201": { other_face: { id: 202, name: "Insectile Aberration", shard: 1 } },
     "202": { other_face: { id: 201, name: "Delver of Secrets", shard: 1 } },
@@ -89,7 +90,7 @@ const shards = {
     })],
     "Invasion of Ravnica": [card(109794, "Invasion of Ravnica", {
       component: { name: "Cards Main Set", version: "001" }, promo_label: "Story Spotlight",
-      layout: { form_factor: { id: 1, name: "Transform" }, title_icon: { id: 11, name: "TDFCFront" } },
+      layout: { form_factor: { id: 1, name: "Transform" }, title_icon: { id: 11, name: "TDFCFront" }, face: "front" },
       object_type: "CARD", defense: "4", appearance: { frame_style: { id: 137 } }, mtgo: {},
     })],
     "Avatar - Congress": [card(32035, "Avatar - Congress", {
@@ -246,6 +247,7 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Security stamp")).toHaveText("OvalFoil (1)");
   await expect(field("Border color")).toHaveCount(0);
   await expect(field("Text position")).toHaveText("High (3)");
+  await expect(field("Face")).toHaveCount(0);
   await expect(field("Component version")).toHaveCount(0);
   await expect(field("Promo")).toHaveText("Yes");
   await expect(field("Promo label")).toHaveCount(0);
@@ -259,6 +261,7 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Frame style")).toHaveText("137");
   await expect(field("Form factor")).toHaveText("Transform (1)");
   await expect(field("Title icon")).toHaveText("TDFCFront (11)");
+  await expect(field("Face")).toHaveText("Front");
   await expect(field("Text position")).toHaveCount(0);
 
   await chooseName(page, "Avatar - Congress");
@@ -271,8 +274,11 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
 test("double-faced links select the resolved target and expose its return link", async ({ page }) => {
   await openCatalog(page);
   await chooseName(page, "Delver of Secrets");
+  const face = page.locator('#card-fields dt:text-is("Face") + dd');
+  await expect(face).toHaveText("Front");
   await page.locator("#related-links").getByRole("link", { name: /Insectile Aberration/ }).click();
   await expect(page.locator("#card-name")).toHaveText("Insectile Aberration");
+  await expect(face).toHaveText("Back");
   await expect(page.locator('#card-fields dt:text-is("Color indicator") + dd')).toHaveText("U");
   expect((await rawObject(page)).id).toBe(202);
   await expect(page.locator("#related-links").getByRole("link", { name: /Delver of Secrets/ })).toBeVisible();

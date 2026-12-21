@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
-    CardDataFile, CardDatabase, CardType, Color, Error, FrameStyle, FriendlyObject, FriendlyValue,
-    PremiumEffect, Rarity, Supertype, Watermark,
+    CardDataFile, CardDatabase, CardFace, CardType, Color, Error, FrameStyle, FriendlyObject,
+    FriendlyValue, PremiumEffect, Rarity, Supertype, Watermark,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -728,6 +728,53 @@ fn layout_preserves_zero_unknown_and_malformed_values() {
         .unwrap();
     assert!(bad.layout.is_empty());
     assert_eq!(bad.mtgo.len(), 3);
+}
+
+/// A single enabled flag selects the face independently of any other-face reference.
+#[test]
+fn layout_face_requires_one_unambiguous_side() {
+    for (source, expected) in [
+        ("<IS_FRONT_FACE/>", CardFace::Front),
+        ("<IS_BACK_FACE/>", CardFace::Back),
+        (
+            r#"<IS_FRONT_FACE value="0"/><IS_BACK_FACE value=" 2 "/>"#,
+            CardFace::Back,
+        ),
+    ] {
+        let object = project(source).unwrap();
+        assert_eq!(object.layout.face, Some(expected));
+        assert!(object.mtgo.is_empty());
+    }
+
+    for source in [
+        r#"<IS_FRONT_FACE value="0"/>"#,
+        r#"<IS_BACK_FACE value="-1"/>"#,
+        "<IS_FRONT_FACE/><IS_BACK_FACE/>",
+        r#"<IS_FRONT_FACE value="invalid"/><IS_BACK_FACE/>"#,
+        "<IS_FRONT_FACE/><IS_BACK_FACE><FLAG/></IS_BACK_FACE>",
+    ] {
+        let object = project(source).unwrap();
+        assert!(object.layout.is_empty());
+        for name in ["IS_FRONT_FACE", "IS_BACK_FACE"] {
+            assert_eq!(object.mtgo.contains_key(name), source.contains(name));
+        }
+    }
+}
+
+/// An explicit side can be the only layout field. Other-face references keep their own namespace.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_face_without_consuming_relationships() {
+    let card = project(r#"<IS_FRONT_FACE/><OTHER_FACE value="0050"/>"#).unwrap();
+    let json = serde_json::to_value(&card).unwrap();
+    assert_eq!(json["layout"], serde_json::json!({"face":"front"}));
+    assert_eq!(json["mtgo"], serde_json::json!({"OTHER_FACE":"0050"}));
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        card
+    );
+    let back = serde_json::to_value(project("<IS_BACK_FACE/>").unwrap()).unwrap();
+    assert_eq!(back["layout"]["face"], "back");
 }
 
 /// Each layout member is optional and older records have no layout.
