@@ -418,7 +418,7 @@ fn partition(records: BTreeMap<u64, Value>) -> Result<(Vec<IndexEntry>, Vec<Shar
     }
     let mut relations = BTreeMap::new();
     for (&id, record) in &records {
-        // Earlier snapshots only have source properties. Check newer exports against them.
+        // Check exported links against any retained source references.
         let mut resolved = targets.resolve_strict(id, |field| reference(record, id, field))?;
         if let Some(exported) = record.get("relationships")
             && Relationships::deserialize(exported)? != resolved
@@ -461,6 +461,16 @@ fn partition(records: BTreeMap<u64, Value>) -> Result<(Vec<IndexEntry>, Vec<Shar
 /// Recognize a declared decimal reference without coercing unrelated source values.
 fn reference(record: &Value, id: u64, field: &str) -> Result<Option<u64>> {
     let Some(value) = record["mtgo"].get(field) else {
+        // A resolved clone may have only its catalog ID. Route it through the
+        // same strict target lookup as a legacy CLONE_ID.
+        if field == "CLONE_ID"
+            && let Some(base) = record["relationships"].get("clone_of")
+        {
+            return base
+                .as_u64()
+                .map(Some)
+                .ok_or_else(|| format!("object {id} has invalid clone_of reference").into());
+        }
         return Ok(None);
     };
     let text = value
@@ -1537,6 +1547,44 @@ mod tests {
         let half = output_shard(&output, &manifest, "Fire");
         assert_eq!(half["relations"]["4"]["parent"]["id"], 3);
         assert_eq!(half["relations"]["4"]["other_half"]["id"], 5);
+    }
+
+    /// A clone with a different name needs a link even without the source field.
+    #[test]
+    fn clone_of_alone_resolves_the_catalog_target() {
+        let base = record(1, "Base", "CARD", 10);
+        let mut clone = record(2, "Renamed", "CARD", 1);
+        clone["relationships"] = json!({"clone_of":1});
+        let (_, shards) = partition(BTreeMap::from([(1, base), (2, clone)])).unwrap();
+        let shard = &shards[usize::from(shard_number("Renamed"))];
+        assert_eq!(shard.relations["2"].clone_of.as_ref().unwrap().id, 1);
+    }
+
+    /// A clone link must resolve and agree with any retained source property.
+    #[test]
+    fn rejects_missing_or_inconsistent_clone_targets() {
+        for (target, raw, error) in [
+            (json!(10), None, "missing CLONE_ID catalog ID 10"),
+            (json!("1"), None, "invalid clone_of"),
+            (json!(1), Some("DOC_2"), "inconsistent relationships"),
+            (json!(1), Some("invalid"), "invalid CLONE_ID"),
+        ] {
+            // A texture equal to a missing ID cannot satisfy a catalog link.
+            let mut clone = record(3, "Clone", "CARD", 30);
+            clone["relationships"] = json!({"clone_of":target});
+            if let Some(raw) = raw {
+                clone["mtgo"]["CLONE_ID"] = json!(raw);
+            }
+            let records = BTreeMap::from([
+                (1, record(1, "Base", "CARD", 10)),
+                (2, record(2, "Other", "CARD", 20)),
+                (3, clone),
+            ]);
+            let Err(message) = partition(records) else {
+                panic!("expected {error}");
+            };
+            assert!(message.to_string().contains(error), "{message}");
+        }
     }
 
     /// Resolve both legacy texture properties and precomputed hidden subcard links.

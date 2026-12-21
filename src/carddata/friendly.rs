@@ -504,7 +504,7 @@ pub struct FriendlyObject {
     )]
     pub layout: Layout,
     /// Links added by [`ResolvedObject::friendly_with_relationships`].
-    /// The original MTGO references remain in [`Self::mtgo`].
+    /// A resolved `clone_of` replaces `CLONE_ID`. Other references stay in [`Self::mtgo`].
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Relationships::is_empty")

@@ -35,7 +35,7 @@ fn database(objects: &[(u64, &str)]) -> CardDatabase {
 
 /// Clone links point to the immediate base, even through a chain of overrides.
 #[test]
-fn clone_links_preserve_the_source_catalog_reference() {
+fn clone_links_replace_only_resolved_source_references() {
     let db = database(&[
         (1, ""),
         (2, r#"<CLONE_ID value="1"/>"#),
@@ -46,13 +46,15 @@ fn clone_links_preserve_the_source_catalog_reference() {
     ]);
     let index = RelationshipIndex::from_database(&db).unwrap();
     assert!(index.resolve(&db.object(1).unwrap()).is_empty());
-    let card = db
-        .object(3)
-        .unwrap()
-        .friendly_with_relationships(&index)
-        .unwrap();
+    let source = db.object(3).unwrap();
+    let card = source.friendly_with_relationships(&index).unwrap();
     assert_eq!(card.relationships.clone_of, Some(2));
-    assert_eq!(card.mtgo["CLONE_ID"], FriendlyValue::Text("DOC_2".into()));
+    assert!(!card.mtgo.contains_key("CLONE_ID"));
+
+    let plain = source.friendly().unwrap();
+    assert_eq!(plain.mtgo["CLONE_ID"], FriendlyValue::Text("DOC_2".into()));
+    let partial = RelationshipIndex::default();
+    assert_eq!(source.friendly_with_relationships(&partial).unwrap(), plain);
 }
 
 /// Both foil printings inherit references to the nonfoil card or subcard.
@@ -89,7 +91,9 @@ fn hidden_subcards_follow_texture_numbers_in_each_direction() {
         let card = object.friendly_with_relationships(&index).unwrap();
         assert_eq!(card.relationships.hidden_child, child);
         assert_eq!(card.relationships.hidden_parent, parent);
-        assert_eq!(card.mtgo, object.friendly().unwrap().mtgo);
+        let mut expected = object.friendly().unwrap().mtgo;
+        expected.remove("CLONE_ID");
+        assert_eq!(card.mtgo, expected);
     }
 }
 
