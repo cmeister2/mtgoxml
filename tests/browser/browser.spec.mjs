@@ -194,6 +194,9 @@ test("keyboard autocomplete and foil selection preserve the exact object", async
   expect((await rawObject(page)).foil).toBe(true);
   expect((await rawObject(page)).mtgo.CLONE_ID).toBe("101");
   await expect(page).toHaveURL(/id=102/);
+  await page.getByRole("link", { name: "Clone of: Mystical Tutor (ID 101)" }).click();
+  await expect(page.locator("#printing")).toHaveValue("101");
+  await expect(page.locator("#related-links a")).toHaveCount(0);
 });
 
 test("tokens and products are opt-in and remain distinct objects", async ({ page }) => {

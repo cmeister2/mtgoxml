@@ -1328,6 +1328,11 @@ mod tests {
         assert!(objects[0].get("source").is_none());
         assert!(objects[0].get("schema_version").is_none());
         assert_eq!(objects[1]["foil"], true);
+        assert_eq!(
+            objects[1]["relationships"],
+            serde_json::json!({"clone_of":1})
+        );
+        assert_eq!(objects[1]["mtgo"]["CLONE_ID"], "1");
         assert_eq!(objects[1]["mtgo"]["EMPTY"], "");
         assert_eq!(objects[1]["mtgo"]["NESTED"]["UNKNOWN"], "quoted & decoded");
         assert_eq!(objects[0]["object_type"], "BSTR");

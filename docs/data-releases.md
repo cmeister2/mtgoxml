@@ -53,7 +53,7 @@ physical line:
 
 ```jsonl
 {"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
-{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{"CLONE_ID":"33914"}}
+{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{"CLONE_ID":"33914"}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -99,7 +99,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `FORM_FACTOR` | `layout.form_factor` | `FormFactor` ID and optional name |
 | `TITLE_ICON` | `layout.title_icon` | `TitleIcon` ID and optional name |
 | `TEXT_POSITION` | `layout.text_position` | `CardTextPosition` ID and optional name |
-| Face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
+| Clone, face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
 with an unfamiliar value or representation remains in `mtgo`, without an invented
@@ -241,6 +241,7 @@ omits `relationships` if no link resolves.
 
 | Field | Source in `mtgo` | How to find the target |
 | --- | --- | --- |
+| `clone_of` | `CLONE_ID` | Use the immediate base catalog ID, removing an optional `DOC_` prefix |
 | `other_face` | `OTHER_FACE` | Match the target’s `texture_id` |
 | `split_faces` | `SPLITCARD0`, `SPLITCARD0_1` | Collect catalog IDs in source order |
 | `parent` | `SPLITCARD_PARENTCARD` | Use the catalog ID |
@@ -249,7 +250,10 @@ omits `relationships` if no link resolves.
 | `meld_a` | `MELD_A_SIDE` | Match the target’s `texture_id` |
 | `meld_b` | `MELD_B_SIDE` | Match the target’s `texture_id` |
 
-For example, Ludevic's Test Subject (42336) references texture 84668, so its
+The foil Mystical Tutor (33915) inherits from 33914. Its `clone_of` is 33914.
+For a chain of clones, each link points to the immediate base.
+
+Ludevic's Test Subject (42336) references texture 84668, so its
 `other_face` is 42334. Stand // Deliver (15023) has `"split_faces":[14947,14949]`.
 Brisela (61096), Gisela (61100), and Bruna (61098) each declare the same group.
 

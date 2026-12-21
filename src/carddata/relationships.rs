@@ -15,6 +15,9 @@ use super::{CardDatabase, CatalogId, Error, FriendlyObject, ResolvedObject};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Relationships<T = CatalogId> {
+    /// Immediate catalog object inherited through `CLONE_ID`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub clone_of: Option<T>,
     /// Opposite face, resolved through the `OTHER_FACE` texture number.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub other_face: Option<T>,
@@ -44,7 +47,8 @@ pub struct Relationships<T = CatalogId> {
 impl<T> Relationships<T> {
     /// Whether there are no resolved targets of any kind.
     pub fn is_empty(&self) -> bool {
-        self.other_face.is_none()
+        self.clone_of.is_none()
+            && self.other_face.is_none()
             && self.split_faces.is_empty()
             && self.parent.is_none()
             && self.other_half.is_none()
@@ -62,6 +66,7 @@ impl<T> Relationships<T> {
         mut f: impl FnMut(T) -> Result<U, E>,
     ) -> Result<Relationships<U>, E> {
         Ok(Relationships {
+            clone_of: self.clone_of.map(&mut f).transpose()?,
             other_face: self.other_face.map(&mut f).transpose()?,
             split_faces: self
                 .split_faces
@@ -93,6 +98,7 @@ impl Relationships {
     ) -> Result<Self, E> {
         use Namespace::{Catalog, Texture};
         Ok(Self {
+            clone_of: target("CLONE_ID", Catalog)?,
             other_face: target("OTHER_FACE", Texture)?,
             split_faces: [
                 target("SPLITCARD0", Catalog)?,
@@ -168,7 +174,11 @@ impl RelationshipIndex {
             Ok::<_, Infallible>(
                 object
                     .text(field)
-                    .and_then(parse_unsigned)
+                    .and_then(|text| match field {
+                        // Match the clone ancestry parser, including DOC_ prefixes.
+                        "CLONE_ID" => text.strip_prefix("DOC_").unwrap_or(text).parse().ok(),
+                        _ => parse_unsigned(text),
+                    })
                     .and_then(|value| self.lookup(namespace, value)),
             )
         });
