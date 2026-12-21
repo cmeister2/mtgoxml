@@ -21,6 +21,12 @@ pub struct Relationships<T = CatalogId> {
     /// Opposite face, resolved through the `OTHER_FACE` texture number.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub other_face: Option<T>,
+    /// Hidden subcard targeted by `HIDDEN_SUBCARD_CHILD_CTN` (a texture number).
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub hidden_child: Option<T>,
+    /// Source card targeted by `HIDDEN_SUBCARD_PARENT_CTN` (a texture number).
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub hidden_parent: Option<T>,
     /// Available split components in source order (`SPLITCARD0`, `SPLITCARD0_1`).
     #[cfg_attr(
         feature = "serde",
@@ -49,6 +55,8 @@ impl<T> Relationships<T> {
     pub fn is_empty(&self) -> bool {
         self.clone_of.is_none()
             && self.other_face.is_none()
+            && self.hidden_child.is_none()
+            && self.hidden_parent.is_none()
             && self.split_faces.is_empty()
             && self.parent.is_none()
             && self.other_half.is_none()
@@ -68,6 +76,8 @@ impl<T> Relationships<T> {
         Ok(Relationships {
             clone_of: self.clone_of.map(&mut f).transpose()?,
             other_face: self.other_face.map(&mut f).transpose()?,
+            hidden_child: self.hidden_child.map(&mut f).transpose()?,
+            hidden_parent: self.hidden_parent.map(&mut f).transpose()?,
             split_faces: self
                 .split_faces
                 .into_iter()
@@ -100,6 +110,8 @@ impl Relationships {
         Ok(Self {
             clone_of: target("CLONE_ID", Catalog)?,
             other_face: target("OTHER_FACE", Texture)?,
+            hidden_child: target("HIDDEN_SUBCARD_CHILD_CTN", Texture)?,
+            hidden_parent: target("HIDDEN_SUBCARD_PARENT_CTN", Texture)?,
             split_faces: [
                 target("SPLITCARD0", Catalog)?,
                 target("SPLITCARD0_1", Catalog)?,

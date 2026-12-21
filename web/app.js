@@ -421,6 +421,7 @@ function renderRelations(record) {
     ["Clone of", cloneOf],
     ["Other face", relations.other_face], ["Parent card", relations.parent],
     ["Other half", relations.other_half],
+    ["Hidden subcard", relations.hidden_child], ["Parent of hidden subcard", relations.hidden_parent],
     ...(relations.split_faces || []).map((target) => ["Half", target]),
     // Every meld record names all three sides, including its own ordinary printing.
     ["Meld result", relations.meld_result],

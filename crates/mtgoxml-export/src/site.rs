@@ -1539,6 +1539,27 @@ mod tests {
         assert_eq!(half["relations"]["4"]["other_half"]["id"], 5);
     }
 
+    /// Resolve both legacy texture properties and precomputed hidden subcard links.
+    #[test]
+    fn hidden_subcards_link_to_their_declared_printings() {
+        let mut parent = record(78096, "Ardenvale Tactician", "CARD", 156192);
+        parent["mtgo"]["HIDDEN_SUBCARD_CHILD_CTN"] = json!("156196");
+        let mut child = record(78098, "Dizzying Swoop", "SUBC", 156196);
+        child["mtgo"]["HIDDEN_SUBCARD_PARENT_CTN"] = json!("156192");
+        child["relationships"] = json!({"hidden_parent":78096});
+        let (_, shards) = partition(BTreeMap::from([(78096, parent), (78098, child)])).unwrap();
+        let parent = &shards[usize::from(shard_number("Ardenvale Tactician"))];
+        let child = &shards[usize::from(shard_number("Dizzying Swoop"))];
+        assert_eq!(
+            parent.relations["78096"].hidden_child.as_ref().unwrap().id,
+            78098
+        );
+        assert_eq!(
+            child.relations["78098"].hidden_parent.as_ref().unwrap().id,
+            78096
+        );
+    }
+
     /// Brisela's three meld textures identify ordinary printings even on her foil record.
     #[test]
     fn meld_links_agree_with_exported_ids_and_legacy_source_properties() {

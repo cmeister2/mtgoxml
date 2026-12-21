@@ -101,7 +101,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `TEXT_POSITION` | `layout.text_position` | `CardTextPosition` ID and optional name |
 | `IS_FRONT_FACE`, `IS_BACK_FACE` | `layout.face` | `"front"` or `"back"` |
 | `MODAL_FACE_HINTTEXT_STRING` | `layout.modal_hint` | Text describing the other modal face |
-| Clone, face, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
+| Clone, face, hidden subcard, split, and meld references | `relationships` | Object with [related catalog IDs](#links-between-objects) |
 
 The exporter omits absent optional fields. Explicit empty text stays empty. A field
 with an unfamiliar value or representation remains in `mtgo`, without an invented
@@ -257,6 +257,8 @@ omits `relationships` if no link resolves.
 | --- | --- | --- |
 | `clone_of` | `CLONE_ID` | Use the immediate base catalog ID, removing an optional `DOC_` prefix |
 | `other_face` | `OTHER_FACE` | Match the target’s `texture_id` |
+| `hidden_child` | `HIDDEN_SUBCARD_CHILD_CTN` | Match the hidden subcard’s `texture_id` |
+| `hidden_parent` | `HIDDEN_SUBCARD_PARENT_CTN` | Match the source card’s `texture_id` |
 | `split_faces` | `SPLITCARD0`, `SPLITCARD0_1` | Collect catalog IDs in source order |
 | `parent` | `SPLITCARD_PARENTCARD` | Use the catalog ID |
 | `other_half` | `SPLITCARD_OTHERCARD` | Use the catalog ID |
@@ -266,6 +268,10 @@ omits `relationships` if no link resolves.
 
 The foil Mystical Tutor (33915) inherits from 33914. Its `clone_of` is 33914.
 For a chain of clones, each link points to the immediate base.
+
+Both Ardenvale Tactician printings (78096 and 78097) reference texture 156196.
+Their `hidden_child` is Dizzying Swoop (78098). Its `hidden_parent` is 78096,
+even when you follow the link from the foil printing (78097).
 
 Ludevic's Test Subject (42336) references texture 84668, so its
 `other_face` is 42334. Stand // Deliver (15023) has `"split_faces":[14947,14949]`.
