@@ -116,6 +116,11 @@ Printed statistics (`power_toughness`, `loyalty`, and `defense`) preserve text
 such as `*/1+*` and `X`. The fields `printed_set`, `alternate_name`, and
 `interchangeable_name` keep the printing details separate from `set` and `name`.
 
+[`LevelUp`] groups the level up cost and three [`Level`] values. The first
+stage has no counter threshold or printed range. Empty rules text stays
+empty. The level up fields stay in `mtgo` unless the ability is enabled and
+the cost and all three stages can be read.
+
 The optional [`Component`] groups the catalog component name and version.
 A version such as `001` stays as text. A version without a text name stays
 in `mtgo`.

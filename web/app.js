@@ -317,6 +317,12 @@ function modifierLabel(value) {
   return value > 0 ? `+${value}` : value;
 }
 
+/** Keep the printed range on each stage, including an open upper bound. */
+function levelStats(levelUp) {
+  return levelUp?.levels?.map((level) =>
+    `${level.range ?? "Base"}: ${level.power}/${level.toughness}`).join(" · ");
+}
+
 /** Render the selected object without interpreting any source property as HTML. */
 function renderCard(record) {
   const mtgo = record.mtgo || {};
@@ -348,6 +354,8 @@ function renderCard(record) {
     ["Face", face === "front" ? "Front" : face === "back" ? "Back" : undefined],
     ["Modal hint", typeof modalHint === "string" && modalHint ? modalHint : undefined],
     ["Power / toughness", record.power_toughness ?? mtgo.POWERTOUGHNESS_STRING],
+    ["Level up cost", record.level_up?.cost ?? mtgo.LEVEL_UP_COST_STRING],
+    ["Level stats", levelStats(record.level_up)],
     ["Loyalty", record.loyalty ?? mtgo.LOYALTY_STRING ?? mtgo.LOYALTY],
     ["Defense", record.defense ?? mtgo.DEFENSE_STRING],
     ["Printed set", record.printed_set ?? mtgo.PRINTEDCARDSET_STRING],
@@ -368,7 +376,7 @@ function renderCard(record) {
     const term = document.createElement("dt");
     const description = document.createElement("dd");
     term.textContent = label;
-    if (label === "Mana cost") renderManaCost(description, value);
+    if (label === "Mana cost" || label === "Level up cost") renderManaCost(description, value);
     else if (label === "Modal hint") {
       description.classList.add("source-text");
       renderText(description, value);

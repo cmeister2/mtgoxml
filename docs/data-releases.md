@@ -78,6 +78,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `POWERTOUGHNESS_STRING` | `power_toughness` | Printed text such as `*/1+*` |
 | `LOYALTY_STRING` | `loyalty` | Printed text such as `X` |
 | `DEFENSE_STRING` | `defense` | Printed text such as `4` |
+| `LEVEL_UP`, `LEVEL_UP_COST_STRING`, `LEVEL1_*` through `LEVEL3_*` | `level_up` | Cost and three stages in catalog order |
 | `IS_PROMO` | `promo` | Optional boolean |
 | `PROMO_LABEL_STRING` | `promo_label` | Original label text, including an explicit empty string |
 | `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
@@ -136,6 +137,14 @@ The printed `color_indicator` comes only from `COLOR_INDICATOR`. It is independe
 of the object's `colors` and its `color_identity` for deck construction. Transguild
 Courier (24177) has `["W","U","B","R","G"]`. Only `COLOR_COLORLESS` produces
 `[]`. A missing or unrecognized indicator omits the field.
+
+The `level_up` object contains the original `cost` string and a `levels` array.
+Each stage has integer `power` and `toughness` and the original `rules_text`.
+The second and third stages also have an unsigned `counters_needed` value
+and a printed `range`. For example, Guul Draz Assassin (36344) costs `1B` to
+level up. The second stage has `"counters_needed":2` and `"range":"2-3"`.
+If the flag is disabled or the data is incomplete or malformed, the exporter
+keeps the original properties in `mtgo`.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers

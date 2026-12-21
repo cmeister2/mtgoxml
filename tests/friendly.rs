@@ -316,6 +316,80 @@ fn all_known_rarities_have_distinct_friendly_variants() {
     }
 }
 
+/// A complete ability with an explicit empty stage and an unrelated property.
+const LEVELS: &str = r#"<LEVEL_UP value="1"/><LEVEL_UP_COST_STRING value="1B"/>
+    <LEVEL1_TEXT_STRING value="Level up {1B}"/><LEVEL1_POWER value="0"/><LEVEL1_TOUGHNESS value="1"/>
+    <LEVEL2_COUNTERS_NEEDED value="2"/><LEVEL2_RANGE_STRING value="2-3"/>
+    <LEVEL2_TEXT_STRING value=""/><LEVEL2_POWER value="2"/><LEVEL2_TOUGHNESS value="2"/>
+    <LEVEL3_COUNTERS_NEEDED value="4"/><LEVEL3_RANGE_STRING value="4+"/>
+    <LEVEL3_TEXT_STRING value="Flying"/><LEVEL3_POWER value="4"/><LEVEL3_TOUGHNESS value="4"/>
+    <LEVEL3_UNKNOWN value="001"/>"#;
+
+/// Stages retain their order, text and explicit zero statistics.
+#[test]
+fn level_up_consumes_only_the_recognized_properties() {
+    let object = project(LEVELS).unwrap();
+    let ability = object.level_up.unwrap();
+    assert_eq!(ability.cost, "1B");
+    let [base, middle, last] = ability.levels;
+    assert_eq!((base.power, base.toughness), (0, 1));
+    assert_eq!(base.counters_needed, None);
+    assert_eq!(base.range, None);
+    assert_eq!(middle.counters_needed, Some(2));
+    assert_eq!(middle.range.as_deref(), Some("2-3"));
+    assert_eq!(middle.rules_text, "");
+    assert_eq!(last.range.as_deref(), Some("4+"));
+    assert_eq!(last.rules_text, "Flying");
+    assert_eq!(object.mtgo.len(), 1);
+    assert_eq!(
+        object.mtgo["LEVEL3_UNKNOWN"],
+        FriendlyValue::Text("001".into())
+    );
+}
+
+/// Reject malformed or incomplete abilities without consuming any part of them.
+#[test]
+fn level_up_preserves_unrecognized_groups() {
+    for xml in [
+        LEVELS.replace("LEVEL_UP value=\"1\"", "LEVEL_UP value=\"0\""),
+        LEVELS.replace("LEVEL_UP_COST_STRING", "UNKNOWN_COST"),
+        LEVELS.replace(
+            "LEVEL2_COUNTERS_NEEDED value=\"2\"",
+            "LEVEL2_COUNTERS_NEEDED value=\"-1\"",
+        ),
+        LEVELS.replace("LEVEL3_TOUGHNESS value=\"4\"", "LEVEL3_TOUGHNESS"),
+    ] {
+        let object = project(&xml).unwrap();
+        assert!(object.level_up.is_none());
+        assert_eq!(object.mtgo.len(), 16);
+    }
+}
+
+/// The base stage omits its absent values and later stages preserve empty text.
+#[cfg(feature = "serde")]
+#[test]
+fn level_up_json_round_trips() {
+    let object = project(LEVELS).unwrap();
+    let json = serde_json::to_value(&object).unwrap();
+    assert_eq!(
+        json["level_up"]["levels"][0],
+        serde_json::json!({
+            "power":0,"toughness":1,"rules_text":"Level up {1B}"
+        })
+    );
+    assert_eq!(json["level_up"]["levels"][1]["rules_text"], "");
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        object
+    );
+    assert!(
+        serde_json::to_value(project("").unwrap())
+            .unwrap()
+            .get("level_up")
+            .is_none()
+    );
+}
+
 /// The owned view retains clone overrides and every unpromoted nested value form.
 #[test]
 fn clone_inheritance_and_nested_source_fields_are_preserved() {
