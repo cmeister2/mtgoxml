@@ -24,11 +24,25 @@ pub struct FaceAttributes {
     /// Original `REAL_ORACLETEXT_STRING`, including empty text.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub rules_text: Option<String>,
+    /// Printed `POWERTOUGHNESS_STRING`, independent of the engine values.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub power_toughness: Option<String>,
     /// Unrecognized values and properties local to this group.
     pub mtgo: BTreeMap<String, FriendlyValue>,
 }
 
 impl FaceAttributes {
+    /// Promote a prototype only when its group supplies a mana cost.
+    pub(super) fn take_prototype(fields: &mut BTreeMap<String, FriendlyValue>) -> Option<Self> {
+        if !integer_flag(fields.get("PROTOTYPE")?)? {
+            return None;
+        }
+        let prototype = Self::read(fields, "PROTOTYPE_ATTRIBUTES_LIST", "MANA_COST_STRING")?;
+        fields.remove("PROTOTYPE");
+        fields.remove("PROTOTYPE_ATTRIBUTES_LIST");
+        Some(prototype)
+    }
+
     /// Read a group only when its identifying property is text.
     fn read(fields: &BTreeMap<String, FriendlyValue>, key: &str, required: &str) -> Option<Self> {
         let FriendlyValue::Fields(group) = fields.get(key)? else {
@@ -45,6 +59,7 @@ impl FaceAttributes {
             mana_value: take_parsed(&mut mtgo, "CONVERTED_MANA_COST", parse_unsigned),
             colors: take_parsed(&mut mtgo, "COLOR", parse_colors),
             rules_text: take_text(&mut mtgo, "REAL_ORACLETEXT_STRING"),
+            power_toughness: take_text(&mut mtgo, "POWERTOUGHNESS_STRING"),
             mtgo,
         })
     }

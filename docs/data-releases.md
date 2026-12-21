@@ -80,6 +80,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `DEFENSE_STRING` | `defense` | Printed text such as `4` |
 | `LEVEL_UP`, `LEVEL_UP_COST_STRING`, `LEVEL1_*` through `LEVEL3_*` | `level_up` | Cost and three stages in catalog order |
 | `IS_ROOM`, `LEFT_HALF_ATTRIBUTES_LIST`, `RIGHT_HALF_ATTRIBUTES_LIST` | `room` | Left and right doors |
+| `PROTOTYPE`, `PROTOTYPE_ATTRIBUTES_LIST` | `prototype` | Alternate cost and characteristics |
 | `IS_PROMO` | `promo` | Optional boolean |
 | `PROMO_LABEL_STRING` | `promo_label` | Original label text, including an explicit empty string |
 | `PRINTEDCARDSET_STRING` | `printed_set` | Printed set code, independent of `set` and `source_set` |
@@ -109,7 +110,7 @@ The exporter omits absent optional fields. Explicit empty text stays empty. A fi
 with an unfamiliar value or representation remains in `mtgo`, without an invented
 normalized value. Every other effective property also stays in `mtgo`, using its
 original name. This includes numeric-looking codes such as `"001"`, the separate
-engine values `POWER` and `TOUGHNESS`, and nested face, prototype, or dungeon groups. Raw
+engine values `POWER` and `TOUGHNESS`, and unrecognized nested groups. Raw
 values remain strings, presence flags serialize as `true`, and groups as objects.
 Mana and rules text retain MTGO's formatting; they are not converted to Scryfall
 notation or plain Oracle text.
@@ -153,6 +154,12 @@ For a Room, `room.left` and `room.right` each contain a `name` and their own
 `"mana_cost":"1W"` on the left and `"mana_cost":"2W"` on the right.
 The exporter leaves the original properties in `mtgo` unless `IS_ROOM` is
 enabled and both groups have a text name.
+
+The `prototype` object requires an enabled `PROTOTYPE` flag and a text mana
+cost in `PROTOTYPE_ATTRIBUTES_LIST`. Woodcaller Automaton (104554) has
+`"mana_cost":"2GG"`, `"mana_value":4`, `"colors":["G"]` and
+`"power_toughness":"3/3"` in `prototype`. The engine values `POWER` and
+`TOUGHNESS` stay in `prototype.mtgo`.
 
 For `promo` and `untradable`, a presence flag or a positive integer
 means true. Zero and negative integers mean false. Both starting modifiers

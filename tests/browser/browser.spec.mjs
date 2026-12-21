@@ -72,6 +72,10 @@ const shards = {
         right: { name: "Elegant Rotunda", mana_cost: "2W", rules_text: "Put a +1/+1 counter.", mtgo: {} },
       },
     })],
+    "Woodcaller Automaton": [card(104554, "Woodcaller Automaton", {
+      power_toughness: "8/8",
+      prototype: { mana_cost: "2GG", mana_value: 4, colors: ["G"], power_toughness: "3/3", mtgo: {} },
+    })],
     "Testing Bundle": [card(701, "Testing Bundle", {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "BSTR" },
       rules_text: "A [b]Toolkit [i]contents[/i][/b] description. [u]Unknown[/u] [/b] <Token.Name=Faction>.",
@@ -143,6 +147,7 @@ const index = [
   ["Emeria's Call", 3, 1], ["Emeria, Shattered Skyclave", 3, 1],
   ["Guul Draz Assassin", 3, 1],
   ["Grand Entryway // Elegant Rotunda", 3, 1],
+  ["Woodcaller Automaton", 3, 1],
   ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
@@ -264,6 +269,15 @@ test("Room doors show each name, mana cost and rules together", async ({ page })
   await chooseName(page, "Mystical Tutor");
   await expect(left).toHaveCount(0);
   await expect(right).toHaveCount(0);
+});
+
+test("prototype stats stay separate from the full-size printing", async ({ page }) => {
+  await openCatalog(page);
+  await chooseName(page, "Woodcaller Automaton");
+  const alternate = page.locator('#card-fields dt:text-is("Prototype") + dd');
+  await expect(alternate.getByRole("img")).toHaveCount(3);
+  await expect(alternate).toContainText("3/3");
+  await expect(page.locator('#card-fields dt:text-is("Power / toughness") + dd')).toHaveText("8/8");
 });
 
 test("shows promoted fields and schema 3 statistics without rewriting source records", async ({ page }) => {
