@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lint workspace source
-        uses: cmeister2/evenflow@79f9216a7f329e1c86b4a1ada7a80f10ec832e79 # main
+        uses: cmeister2/evenflow@5560165eb2aa5f7b63f4fd4a4ab2e4d1ffdb6984 # main
         with:
           # renovate: datasource=github-releases depName=cmeister2/evenflow
           version: '0.3.3'
