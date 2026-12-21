@@ -312,6 +312,34 @@ fn keeps_unrecognized_flags_modifiers_and_frame_values() {
     );
 }
 
+/// A missing client flag differs from a disabled one. Invalid flags stay in the source.
+#[test]
+fn should_work_uses_the_client_integer_flag_rules() {
+    for (source, expected) in [
+        ("", None),
+        ("<SHOULDWORK/>", Some(true)),
+        (r#"<SHOULDWORK value="1"/>"#, Some(true)),
+        (r#"<SHOULDWORK value=" +2 "/>"#, Some(true)),
+        (r#"<SHOULDWORK value="0"/>"#, Some(false)),
+        (r#"<SHOULDWORK value="-1"/>"#, Some(false)),
+    ] {
+        // A recognized value appears only on the friendly field.
+        let object = project(source).unwrap();
+        assert_eq!(object.should_work, expected);
+        assert!(object.mtgo.is_empty());
+    }
+    for source in [
+        r#"<SHOULDWORK value="true"/>"#,
+        r#"<SHOULDWORK value="2147483648"/>"#,
+        "<SHOULDWORK><NESTED/></SHOULDWORK>",
+    ] {
+        // A malformed value cannot silently disable the flag.
+        let object = project(source).unwrap();
+        assert_eq!(object.should_work, None);
+        assert!(object.mtgo.contains_key("SHOULDWORK"));
+    }
+}
+
 /// Color sets are canonical and deduplicated, while unknown or mixed-colorless values survive.
 #[test]
 fn colors_are_canonical_and_colorless_differs_from_missing() {
@@ -655,7 +683,7 @@ fn flipped_json_round_trips() {
 fn clone_inheritance_and_nested_source_fields_are_preserved() {
     let database = database(
         r#"<DigitalObject DigitalObjectCatalogID="DOC_1">
-          <CARDNAME_STRING value="Base"/><ARTIST_NAME_STRING value="Artist"/>
+          <CARDNAME_STRING value="Base"/><ARTIST_NAME_STRING value="Artist"/><SHOULDWORK value="0"/>
           <GROUP><EMPTY value=""/><FLAG/><NUMERIC value="001"/>
             <NESTED><CARDNAME_STRING value="Nested name"/></NESTED></GROUP>
         </DigitalObject>
@@ -667,6 +695,8 @@ fn clone_inheritance_and_nested_source_fields_are_preserved() {
     let object = original.friendly().unwrap();
     assert_eq!(object.name.as_deref(), Some(""));
     assert_eq!(object.artist.as_deref(), Some("Artist"));
+    assert_eq!(object.should_work, Some(false));
+    assert!(!object.mtgo.contains_key("SHOULDWORK"));
     assert!(object.foil);
     assert_eq!(object.mtgo["CLONE_ID"], FriendlyValue::Text("1".into()));
     assert_eq!(
@@ -721,7 +751,7 @@ fn serialization_preserves_option_and_source_value_forms() {
         r#"<CARDNAME_STRING value=""/><ARTID value="1982"/>
         <CONVERTED_MANA_COST value="1"/><COLOR value="COLOR_BLUE"/>
         <COLOR_IDENTITY value="COLOR_COLORLESS"/>
-        <RARITY_STATUS value="MA_RARITY_PLAY_AID"/>
+        <RARITY_STATUS value="MA_RARITY_PLAY_AID"/><SHOULDWORK value="0"/>
         <UNKNOWN/><GROUP><EMPTY value=""/><NUMERIC value="001"/></GROUP>"#,
     )
     .unwrap();
@@ -737,6 +767,14 @@ fn serialization_preserves_option_and_source_value_forms() {
     assert_eq!(json["set"], "SOURCE");
     assert!(json.get("source_set").is_none());
     assert_eq!(json["foil"], false);
+    assert_eq!(json["should_work"], false);
+    assert!(json["mtgo"].get("SHOULDWORK").is_none());
+    assert!(
+        serde_json::to_value(project("").unwrap())
+            .unwrap()
+            .get("should_work")
+            .is_none()
+    );
     assert_eq!(json["mtgo"]["UNKNOWN"], true);
     assert_eq!(json["mtgo"]["GROUP"]["EMPTY"], "");
     assert_eq!(json["mtgo"]["GROUP"]["NUMERIC"], "001");
