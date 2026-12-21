@@ -1,7 +1,7 @@
 //! Characteristics scoped to a nested group within a catalog object.
 
 use super::{
-    BTreeMap, CardType, Color, FriendlyValue, Supertype, integer_flag, parse_colors,
+    BTreeMap, CardType, Color, FriendlyValue, NameToken, Supertype, integer_flag, parse_colors,
     parse_unsigned, take_parsed, take_text, types,
 };
 
@@ -12,6 +12,9 @@ pub struct FaceAttributes {
     /// The group's own `CARDNAME_STRING`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub name: Option<String>,
+    /// The group's own `CARDNAME_TOKEN`, independent of the parent object.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub name_token: Option<NameToken>,
     /// Original `MANA_COST_STRING` with MTGO formatting.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub mana_cost: Option<String>,
@@ -100,6 +103,7 @@ impl FaceAttributes {
         let subtypes = types::take_subtypes(&mut mtgo, &types);
         Some(Self {
             name: take_text(&mut mtgo, "CARDNAME_STRING"),
+            name_token: NameToken::take_from(&mut mtgo),
             mana_cost: take_text(&mut mtgo, "MANA_COST_STRING"),
             mana_value: take_parsed(&mut mtgo, "CONVERTED_MANA_COST", parse_unsigned),
             colors: take_parsed(&mut mtgo, "COLOR", parse_colors),

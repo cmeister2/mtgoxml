@@ -1280,17 +1280,22 @@ mod tests {
             .unwrap();
         database.insert(&application, CardDataFile::parse(r#"<CardSet id="TEST" age="7" cardsetType="future">
           <DigitalObject DigitalObjectCatalogID="DOC_2"><CLONE_ID value="1"/><IS_FOIL/><EMPTY value=""/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_1"><NAME id="N"/><CARDNAME_TOKEN value="MA_CTOKEN_TEST"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="BSTR"/><NESTED><UNKNOWN value="quoted &amp; decoded"/></NESTED></DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_3"><CARDNAME_STRING value="Art card"/><DIGITAL_OBJECT_TYPE_CODE_STRING value="CARD"/><ARTID value="1982"/><FRAMESTYLE value="3"/><WATERMARK value="14"/>
             <SECURITY_STAMP value="1"/><BORDER_COLOR value="2"/><PREMIUM_EFFECT value="1"/>
             <FORM_FACTOR value="1"/><TITLE_ICON value="11"/><TEXT_POSITION value="3"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><WATERMARK value="0"/><OTHER_FACE value="50"/></DigitalObject>
+          <DigitalObject DigitalObjectCatalogID="DOC_4"><FRAMESTYLE value="263"/><WATERMARK value="0"/><OTHER_FACE value="50"/>
+            <IS_ROOM/>
+            <LEFT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING value="Left"/><CARDNAME_TOKEN value="MA_CTOKEN_TEST"/></LEFT_HALF_ATTRIBUTES_LIST>
+            <RIGHT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING value="Right"/><CARDNAME_TOKEN value="MA_CTOKEN_UNKNOWN"/></RIGHT_HALF_ATTRIBUTES_LIST>
+          </DigitalObject>
           <DigitalObject DigitalObjectCatalogID="DOC_5"><FRAMESTYLE value="9999"/><WATERMARK value="9999"/><PREMIUM_EFFECT value="4294967295"/><CARDTEXTURE_NUMBER value="50"/></DigitalObject>
         </CardSet>"#).unwrap()).unwrap();
         database.validate().unwrap();
         let mut first = Vec::new();
         let mut second = Vec::new();
         let names = ClientEnums {
+            name_tokens: BTreeMap::from([("MA_CTOKEN_TEST".to_owned(), 538254948)]),
             frame_styles: BTreeMap::from([
                 (3, "Modern".to_owned()),
                 (263, "TRKLCARSShowcase".to_owned()),
@@ -1328,6 +1333,17 @@ mod tests {
         assert!(objects[0].get("source").is_none());
         assert!(objects[0].get("schema_version").is_none());
         assert_eq!(objects[1]["foil"], true);
+        let token = serde_json::json!({"id":538254948,"name":"MA_CTOKEN_TEST"});
+        for object in &objects[..2] {
+            assert_eq!(object["name_token"], token);
+            assert!(object["mtgo"].get("CARDNAME_TOKEN").is_none());
+        }
+        assert!(objects[2].get("name_token").is_none());
+        assert_eq!(objects[3]["room"]["left"]["name_token"], token);
+        assert_eq!(
+            objects[3]["room"]["right"]["name_token"],
+            serde_json::json!({"name":"MA_CTOKEN_UNKNOWN"})
+        );
         assert_eq!(
             objects[1]["relationships"],
             serde_json::json!({"clone_of":1})

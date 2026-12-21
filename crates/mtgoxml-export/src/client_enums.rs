@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 
 use cildec::tables::TypeDefRow;
 use cildec::{FieldSig, Metadata, PeImage, Rid, TableId, Token, Type};
-use mtgoxml::carddata::FriendlyObject;
+use mtgoxml::carddata::{FriendlyObject, NameToken};
 
 use crate::Result;
 
-/// Client-specific names for the IDs in a single catalog.
+/// Enum names and IDs from the client that supplied the catalog.
 #[derive(Debug, Default)]
 pub(super) struct ClientEnums {
+    /// `MagicCardNameToken` IDs indexed by the symbol the catalog supplies.
+    pub(super) name_tokens: BTreeMap<String, u32>,
     /// `CardFrameStyle` IDs and names.
     pub(super) frame_styles: BTreeMap<i32, String>,
     /// `CardWatermark` IDs and names.
@@ -39,8 +41,19 @@ impl ClientEnums {
         Self::from_metadata(&image.metadata()?)
     }
 
-    /// Name the object's appearance and layout IDs when this client defines them.
+    /// Fill in each enum's missing name or ID from the matching client.
     pub(super) fn resolve_names(&self, object: &mut FriendlyObject) {
+        self.resolve_token(&mut object.name_token);
+        if let Some(room) = &mut object.room {
+            self.resolve_token(&mut room.left.name_token);
+            self.resolve_token(&mut room.right.name_token);
+        }
+        for face in [&mut object.prototype, &mut object.flipped]
+            .into_iter()
+            .flatten()
+        {
+            self.resolve_token(&mut face.name_token);
+        }
         if let Some(frame) = &mut object.appearance.frame_style {
             frame.name = self.frame_styles.get(&frame.id).cloned();
         }
@@ -71,9 +84,20 @@ impl ClientEnums {
         }
     }
 
+    /// Match the exact source symbol, since display names can vary across printings.
+    fn resolve_token(&self, token: &mut Option<NameToken>) {
+        if let Some(token) = token {
+            token.id = self.name_tokens.get(&token.name).copied();
+        }
+    }
+
     /// Use the same assembly and version for every enum in the catalog.
     fn from_metadata(metadata: &Metadata<'_>) -> Result<Self> {
         Ok(Self {
+            // MagicCardNameToken literals use ELEMENT_TYPE_U4 (UInt32).
+            name_tokens: enum_map(metadata, "MagicCardNameToken", 0x09, |name, bytes| {
+                (name.to_owned(), u32::from_le_bytes(bytes))
+            })?,
             frame_styles: enum_names(metadata, "CardFrameStyle")?,
             watermarks: enum_names(metadata, "CardWatermark")?,
             security_stamps: enum_names(metadata, "CardSecurityStamp")?,
@@ -86,8 +110,20 @@ impl ClientEnums {
     }
 }
 
-/// Read only the requested enum's own literals. IDs can shift between releases.
+/// Appearance and layout literals use ELEMENT_TYPE_I4 (Int32).
 fn enum_names(metadata: &Metadata<'_>, enum_name: &str) -> Result<BTreeMap<i32, String>> {
+    enum_map(metadata, enum_name, 0x08, |name, bytes| {
+        (i32::from_le_bytes(bytes), name.to_owned())
+    })
+}
+
+/// Read only the requested enum's own literals, indexed by ID or by symbol.
+fn enum_map<K: Ord, V>(
+    metadata: &Metadata<'_>,
+    enum_name: &str,
+    element_type: u8,
+    entry: impl Fn(&str, [u8; 4]) -> (K, V),
+) -> Result<BTreeMap<K, V>> {
     let tables = metadata.tables();
     let strings = metadata.strings();
     let mut owner = None;
@@ -111,7 +147,7 @@ fn enum_names(metadata: &Metadata<'_>, enum_name: &str) -> Result<BTreeMap<i32, 
         }
     }
     let owner = owner.ok_or_else(|| format!("missing {enum_name} enum"))?;
-    let mut names = BTreeMap::new();
+    let mut entries = BTreeMap::new();
     for rid in tables.field_range(Rid::new(owner))? {
         // Resolve each literal through its own metadata token, independent of field order.
         let field = tables.field(rid)?;
@@ -125,23 +161,23 @@ fn enum_names(metadata: &Metadata<'_>, enum_name: &str) -> Result<BTreeMap<i32, 
         let value = tables
             .constant_of(Token::new(TableId::Field, field_id))?
             .ok_or_else(|| format!("missing {enum_name} value for {name}"))?;
-        // Each enum member references its declaring type and an Int32 (ELEMENT_TYPE_I4).
+        // Each member must reference its declaring type and use the expected integer type.
         if name.is_empty()
             || !field.is_static()
             || signature.type_ != Type::ValueType(Token::new(TableId::TypeDef, owner))
-            || value.element_type() != 0x08
+            || value.element_type() != element_type
         {
             return Err(format!("invalid {enum_name} literal {name:?}").into());
         }
-        let id = i32::from_le_bytes(metadata.blobs().get(value.value)?.try_into()?);
-        if let Some(other) = names.insert(id, name.to_owned()) {
-            return Err(format!("{enum_name} ID {id} names both {other} and {name}").into());
+        let (key, item) = entry(name, metadata.blobs().get(value.value)?.try_into()?);
+        if entries.insert(key, item).is_some() {
+            return Err(format!("ambiguous {enum_name} literal {name}").into());
         }
     }
-    if names.is_empty() {
+    if entries.is_empty() {
         return Err(format!("empty {enum_name} enum").into());
     }
-    Ok(names)
+    Ok(entries)
 }
 
 #[cfg(test)]
@@ -158,7 +194,7 @@ mod tests {
             index
         };
 
-        // Each additional enum has one literal with the same test ID as VanguardAvatar.
+        // Only the name token uses an unsigned constant.
         let extra = [
             ("CardWatermark", "GuildSelesnya"),
             ("CardSecurityStamp", "TestStamp"),
@@ -167,6 +203,7 @@ mod tests {
             ("TitleIcon", "TDFCFront"),
             ("CardTextPosition", "High"),
             ("PremiumEffect", "InvisibleInk"),
+            ("MagicCardNameToken", "MA_CTOKEN_TEST"),
         ];
         let count = extra.len() as u32;
         // Field signatures describe Int32 and the first enum type.
@@ -181,6 +218,10 @@ mod tests {
             // A TypeDefOrRef coded index uses two tag bits.
             blobs.extend_from_slice(&[3, 6, 0x11, ((index + 2) << 2) as u8]);
         }
+        let unsigned_signature = blobs.len() as u16;
+        blobs.extend_from_slice(&[2, 6, 9]);
+        let unsigned_value = blobs.len() as u16;
+        blobs.extend_from_slice(&[4, 255, 255, 255, 255]);
 
         // TypeRef, TypeDef, Field and Constant use two-byte heap and table indexes.
         let mut tables = vec![0, 0, 0, 0, 2, 0, 0, 1];
@@ -205,16 +246,26 @@ mod tests {
         row(&[0x606, name("value__"), 1]);
         row(&[0x8056, name("VanguardAvatar"), 4]);
         row(&[0x8056, name("NewTreatment"), 4]);
-        for (index, (_, literal)) in extra.iter().enumerate() {
+        for (index, (kind, literal)) in extra.iter().enumerate() {
             // Each signature occupies four bytes in the blob heap.
-            row(&[0x606, name("value__"), 1]);
+            let signature = if *kind == "MagicCardNameToken" {
+                unsigned_signature
+            } else {
+                1
+            };
+            row(&[0x606, name("value__"), signature]);
             row(&[0x8056, name(literal), 18 + 4 * index as u16]);
         }
         row(&[8, 8, 8]);
         row(&[8, 12, 13]);
-        for index in 0..count as u16 {
+        for (index, (kind, _)) in extra.iter().enumerate() {
             // The literal's Field row is the parent of its constant.
-            row(&[8, (5 + 2 * index) << 2, 8]);
+            let parent = (5 + 2 * index as u16) << 2;
+            if *kind == "MagicCardNameToken" {
+                row(&[9, parent, unsigned_value]);
+            } else {
+                row(&[8, parent, 8]);
+            }
         }
 
         // Metadata root and three stream headers, padded to four bytes.
@@ -243,6 +294,7 @@ mod tests {
         for id in [262, 267] {
             let bytes = fixture(id);
             let names = ClientEnums::from_metadata(&Metadata::parse(&bytes)?)?;
+            assert_eq!(names.name_tokens["MA_CTOKEN_TEST"], u32::MAX);
             assert_eq!(names.watermarks[&11], "GuildSelesnya");
             assert_eq!(names.premium_effects[&11], "InvisibleInk");
             assert_eq!(names.security_stamps[&11], "TestStamp");
@@ -262,6 +314,7 @@ mod tests {
     #[test]
     fn rejects_ambiguous_names_and_bad_images() -> Result<()> {
         assert!(ClientEnums::extract(b"not a PE file").is_err());
+        assert!(enum_names(&Metadata::parse(&fixture(262))?, "MagicCardNameToken").is_err());
         assert!(ClientEnums::from_metadata(&Metadata::parse(&fixture(11))?).is_err());
         Ok(())
     }
