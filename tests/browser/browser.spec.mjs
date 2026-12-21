@@ -76,6 +76,10 @@ const shards = {
       power_toughness: "8/8",
       prototype: { mana_cost: "2GG", mana_value: 4, colors: ["G"], power_toughness: "3/3", mtgo: {} },
     })],
+    "Bushi Tenderfoot": [card(21205, "Bushi Tenderfoot", {
+      flipped: { name: "Kenzo the Hardhearted", supertypes: ["Legendary"], types: ["Creature"],
+        subtypes: ["Human", "Samurai"], rules_text: "Double strike", mtgo: {} },
+    })],
     "Testing Bundle": [card(701, "Testing Bundle", {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "BSTR" },
       rules_text: "A [b]Toolkit [i]contents[/i][/b] description. [u]Unknown[/u] [/b] <Token.Name=Faction>.",
@@ -148,6 +152,7 @@ const index = [
   ["Guul Draz Assassin", 3, 1],
   ["Grand Entryway // Elegant Rotunda", 3, 1],
   ["Woodcaller Automaton", 3, 1],
+  ["Bushi Tenderfoot", 3, 1],
   ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
@@ -278,6 +283,16 @@ test("prototype stats stay separate from the full-size printing", async ({ page 
   await expect(alternate.getByRole("img")).toHaveCount(3);
   await expect(alternate).toContainText("3/3");
   await expect(page.locator('#card-fields dt:text-is("Power / toughness") + dd')).toHaveText("8/8");
+});
+
+test("flipped cards show their own name, types and abilities", async ({ page }) => {
+  await openCatalog(page);
+  await chooseName(page, "Bushi Tenderfoot");
+  const flipped = page.locator('#card-fields dt:text-is("Flipped") + dd');
+  await expect(flipped).toContainText("Kenzo the Hardhearted");
+  await expect(flipped).toContainText("Legendary Creature — Human Samurai");
+  await expect(flipped).toContainText("Double strike");
+  await expect(page.locator("#related-links a")).toHaveCount(0);
 });
 
 test("shows promoted fields and schema 3 statistics without rewriting source records", async ({ page }) => {

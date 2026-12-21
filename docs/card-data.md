@@ -129,6 +129,10 @@ The optional `prototype` uses [`FaceAttributes`] for the alternate mana cost
 and characteristics. The printed `power_toughness` comes from the group's
 own `POWERTOUGHNESS_STRING`.
 
+The optional `flipped` uses [`FaceAttributes`] for the card's characteristics
+after it flips. The group supplies its own name, rules text and type lists.
+A flip stays on the same catalog object.
+
 The optional [`Component`] groups the catalog component name and version.
 A version such as `001` stays as text. A version without a text name stays
 in `mtgo`.
