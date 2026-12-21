@@ -28,6 +28,7 @@ const shards = {
     card(102, "Mystical Tutor", { foil: true, art_url: artworkUrl,
       flavor_text: "@iAn unfinished thought",
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", CLONE_ID: "101" } }),
+    card(103, "Mystical Tutor", { foil: true, object_type: "CARD", relationships: { clone_of: 101 }, mtgo: {} }),
   ] }, relations: {} },
   "01": { objects: {
     "Delver of Secrets": [card(201, "Delver of Secrets", {
@@ -236,6 +237,12 @@ test("keyboard autocomplete and foil selection preserve the exact object", async
   await page.getByRole("link", { name: "Clone of: Mystical Tutor (ID 101)" }).click();
   await expect(page.locator("#printing")).toHaveValue("101");
   await expect(page.locator("#related-links a")).toHaveCount(0);
+});
+
+test("a same-name clone links to its base without a raw CLONE_ID", async ({ page }) => {
+  await openCatalog(page, "#name=Mystical+Tutor&id=103");
+  await page.getByRole("link", { name: "Clone of: Mystical Tutor (ID 101)" }).click();
+  await expect(page.locator("#printing")).toHaveValue("101");
 });
 
 test("tokens and products are opt-in and remain distinct objects", async ({ page }) => {

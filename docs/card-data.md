@@ -217,8 +217,12 @@ subcard whose parent is also nonfoil.
 
 A partial database must include the clone bases and lookup tables for the
 objects it loads. It can omit other link targets. The index skips missing
-targets, malformed references, and ambiguous textures. The original references
-stay in `mtgo`. Rebuild the index after you add more records.
+targets, malformed references, and ambiguous textures. Rebuild the index after
+you add more records.
+
+[`ResolvedObject::friendly_with_relationships`] removes `CLONE_ID` from `mtgo`
+only when `clone_of` resolves. [`ResolvedObject::friendly`] keeps `CLONE_ID`.
+Other source references stay in `mtgo` in both views.
 
 ## Parsing limits and provenance
 

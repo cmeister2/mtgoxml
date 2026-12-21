@@ -11,7 +11,8 @@ use super::{CardDatabase, CatalogId, Error, FriendlyObject, ResolvedObject};
 /// Links follow the exact source references, including foil objects pointing to
 /// nonfoil objects. The three meld fields describe the same group on each member,
 /// so one target may be the object itself. No reverse links are synthesized.
-/// The original MTGO properties remain in [`FriendlyObject::mtgo`].
+/// A resolved `clone_of` replaces `CLONE_ID` in the friendly view. Other source
+/// references remain in [`FriendlyObject::mtgo`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Relationships<T = CatalogId> {
@@ -249,6 +250,9 @@ impl ResolvedObject<'_> {
     ) -> Result<FriendlyObject, Error> {
         let mut object = self.friendly()?;
         object.relationships = index.resolve(self);
+        if object.relationships.clone_of.is_some() {
+            object.mtgo.remove("CLONE_ID");
+        }
         Ok(object)
     }
 }

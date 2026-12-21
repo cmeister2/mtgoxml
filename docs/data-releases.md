@@ -53,7 +53,7 @@ physical line:
 
 ```jsonl
 {"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
-{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{"CLONE_ID":"33914"}}
+{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -281,12 +281,12 @@ prints the first object.
 
 ### Links between objects
 
-Each `relationships` value identifies a target by its catalog ID. The exporter
-keeps all original references in `mtgo`, even when a link resolves. It omits
-individual links with missing or ambiguous targets or malformed values. It
-omits `relationships` if no link resolves.
+Each `relationships` value identifies a target by its catalog ID. A resolved
+`clone_of` replaces `mtgo.CLONE_ID`. Other source references stay in `mtgo`.
+The exporter omits individual links with missing or ambiguous targets or
+malformed values. It omits `relationships` if no link resolves.
 
-| Field | Source in `mtgo` | How to find the target |
+| Field | Source property | How to find the target |
 | --- | --- | --- |
 | `clone_of` | `CLONE_ID` | Use the immediate base catalog ID, removing an optional `DOC_` prefix |
 | `other_face` | `OTHER_FACE` | Match the target’s `texture_id` |
@@ -451,8 +451,9 @@ recorded SHA-256 digests describe the bytes observed during that export.
 For schema 3 files, use `mtgo.CARDTEXTURE_NUMBER` for `texture_id` and the
 [source mapping](#links-between-objects) to resolve links from `mtgo`. The
 browser does this automatically. It requires unique textures and a complete
-set of targets. If a record includes `relationships`, the browser also compares
-the exported links with the source references.
+set of targets. If a record includes `relationships`, the browser compares
+the exported links with any retained source references. Older records with
+both `mtgo.CLONE_ID` and `relationships.clone_of` must identify the same base.
 
 Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
 `MODAL_FACE_HINTTEXT_STRING` in the table above under their original names in `mtgo`.
