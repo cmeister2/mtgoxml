@@ -93,6 +93,13 @@ const shards = {
       layout: { form_factor: { id: 1, name: "Transform" }, title_icon: { id: 11, name: "TDFCFront" }, face: "front" },
       object_type: "CARD", defense: "4", appearance: { frame_style: { id: 137 } }, mtgo: {},
     })],
+    "Emeria's Call": [card(82959, "Emeria's Call", {
+      layout: { face: "front", modal_hint: "Land\\n{T}: Add {W}." },
+    })],
+    "Emeria, Shattered Skyclave": [card(82961, "Emeria, Shattered Skyclave", {
+      mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", IS_BACK_FACE: true,
+        MODAL_FACE_HINTTEXT_STRING: "Sorcery\\n{4}{W}{W}{W}" },
+    })],
     "Avatar - Congress": [card(32035, "Avatar - Congress", {
       set: "CC", mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "CARD", IS_VANGUARD: "1",
         STARTING_HAND_SIZE_CHANGE: "0", STARTING_LIFE_TOTAL_CHANGE: "0" },
@@ -115,6 +122,7 @@ const index = [
   ["Literal <img> example", 3, 1], ["Avatar - Éowyn & Co.", 3, 1],
   ["Nissa, Steward of Elements", 3, 1], ["Nethroi, Apex of Death", 3, 1], ["Invasion of Ravnica", 3, 1],
   ["Avatar - Congress", 3, 1], ["Life from the Loam", 3, 1],
+  ["Emeria's Call", 3, 1], ["Emeria, Shattered Skyclave", 3, 1],
   ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
@@ -263,6 +271,18 @@ test("shows promoted fields and schema 3 statistics without rewriting source rec
   await expect(field("Title icon")).toHaveText("TDFCFront (11)");
   await expect(field("Face")).toHaveText("Front");
   await expect(field("Text position")).toHaveCount(0);
+  await expect(field("Modal hint")).toHaveCount(0);
+
+  await chooseName(page, "Emeria's Call");
+  await expect(field("Modal hint")).toContainText("Land");
+  await expect(field("Modal hint").getByRole("img", { name: "tap" })).toBeVisible();
+  await expect(field("Modal hint").getByRole("img", { name: "white mana" })).toBeVisible();
+  expect((await rawObject(page)).layout.modal_hint).toBe("Land\\n{T}: Add {W}.");
+
+  await chooseName(page, "Emeria, Shattered Skyclave");
+  await expect(field("Modal hint")).toContainText("Sorcery");
+  await expect(field("Modal hint").getByRole("img", { name: "white mana" })).toHaveCount(3);
+  expect((await rawObject(page)).mtgo.MODAL_FACE_HINTTEXT_STRING).toBe("Sorcery\\n{4}{W}{W}{W}");
 
   await chooseName(page, "Avatar - Congress");
   await expect(field("Card types")).toHaveText("Vanguard");

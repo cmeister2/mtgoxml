@@ -777,6 +777,50 @@ fn serializes_face_without_consuming_relationships() {
     assert_eq!(back["layout"]["face"], "back");
 }
 
+/// Modal hints retain literal MTGO markup independently of the modal flag and face ID.
+#[test]
+fn modal_hint_preserves_text_and_keeps_the_modal_flag() {
+    let card = project(
+        r#"<IS_MODAL_DOUBLE_FACED_CARD value="1"/><MODAL_FACE_HINTTEXT_STRING value="Land\n{T}: Add {W}."/>"#,
+    ).unwrap();
+    assert_eq!(
+        card.layout.modal_hint.as_deref(),
+        Some(r"Land\n{T}: Add {W}.")
+    );
+    assert!(card.layout.form_factor.is_none());
+    assert!(card.layout.face.is_none());
+    assert_eq!(
+        card.mtgo["IS_MODAL_DOUBLE_FACED_CARD"],
+        FriendlyValue::Text("1".into())
+    );
+    assert!(!card.mtgo.contains_key("MODAL_FACE_HINTTEXT_STRING"));
+
+    let empty = project(r#"<MODAL_FACE_HINTTEXT_STRING value=""/>"#).unwrap();
+    assert_eq!(empty.layout.modal_hint.as_deref(), Some(""));
+    let invalid = project("<MODAL_FACE_HINTTEXT_STRING/>").unwrap();
+    assert!(invalid.layout.is_empty());
+    assert_eq!(
+        invalid.mtgo["MODAL_FACE_HINTTEXT_STRING"],
+        FriendlyValue::Flag
+    );
+}
+
+/// A hint can populate a layout on its own.
+#[cfg(feature = "serde")]
+#[test]
+fn serializes_modal_hint_without_inferring_a_face() {
+    let card = project(r#"<MODAL_FACE_HINTTEXT_STRING value="Sorcery\n{4}{W}{W}{W}"/>"#).unwrap();
+    let json = serde_json::to_value(&card).unwrap();
+    assert_eq!(
+        json["layout"],
+        serde_json::json!({"modal_hint":r"Sorcery\n{4}{W}{W}{W}"})
+    );
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        card
+    );
+}
+
 /// Each layout member is optional and older records have no layout.
 #[cfg(feature = "serde")]
 #[test]
