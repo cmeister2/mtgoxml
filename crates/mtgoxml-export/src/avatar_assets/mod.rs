@@ -10,8 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use animation::{Catalog, Effect};
 use flate2::{Compression, GzBuilder, read::MultiGzDecoder};
 use mtgoxml::avatar::Avatar;
-use mtgoxml::{Application, ArtworkResolver, CardDatabase, FriendlyObject, Url};
-use serde::{Deserialize, Serialize};
+use mtgoxml::{Application, ArtworkResolver, FriendlyObject, Url};
+use serde::Serialize;
 use serde_json::{Value, json};
 use texture::Texture;
 use ureq::ResponseExt;
@@ -67,19 +67,15 @@ const FRAME_MS: u32 = 100;
 /// Exclusive staging suffixes within one process.
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
 
-/// One effective source definition and every known or candidate avatar texture path.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(super) struct Definition {
+/// The renderer derives these inputs from a catalog row.
+#[cfg_attr(test, derive(Debug, PartialEq, Eq, serde::Deserialize))]
+struct Definition {
     /// Positive digital-object catalog identifier.
     id: u64,
     /// Exact inherited name from the exported dataset.
     name: String,
-    /// Positive artwork identifier, or zero for catalog-ID filename fallback.
-    art_id: u64,
     /// Original client effect discriminator.
     premium_effect: u32,
-    /// Original effective MTGO properties retained for later interpretation.
-    properties: Value,
     /// Paths inside the archive, preserving regular and mini source files.
     assets: Vec<String>,
 }
@@ -115,29 +111,12 @@ impl Drop for Staging {
     }
 }
 
-/// Build avatar definitions directly from resolved objects during a normal export.
-pub(super) fn collect_definitions(database: &CardDatabase) -> Result<Vec<Definition>> {
-    log::info!(
-        "Collecting avatar definitions from {} objects",
-        database.len()
-    );
-    let mut avatars = Vec::new();
-    for object in database.objects() {
-        // Read MTGO fields through the library before allocating export-specific metadata.
-        let object = object?;
-        if let Some(avatar) = Avatar::animated_from_object(&object)? {
-            avatars.push(definition(avatar, object.friendly()?)?);
-        }
-        if avatars.len() > MAX_AVATARS {
-            return Err("avatar definition limit exceeded".into());
-        }
-    }
-    log::info!("Collected {} avatar definitions", avatars.len());
-    Ok(avatars)
-}
-
-/// Adapt a saved friendly dataset to the same avatar metadata used by a normal export.
-pub(super) fn definitions(directory: &Path, snapshot: &Snapshot) -> Result<Vec<Definition>> {
+/// Copy the selected catalog rows into the archive and derive their rendering inputs.
+fn archive_avatars(
+    directory: &Path,
+    snapshot: &Snapshot,
+    bundle: &Path,
+) -> Result<Vec<Definition>> {
     log::info!("Loading avatar definitions from card-data.jsonl.gz");
     let mut reader = BufReader::new(MultiGzDecoder::new(File::open(
         directory.join("card-data.jsonl.gz"),
@@ -165,8 +144,9 @@ pub(super) fn definitions(directory: &Path, snapshot: &Snapshot) -> Result<Vec<D
         if object.id == 0 || !seen.insert(object.id) {
             return Err("invalid or duplicate source catalog ID".into());
         }
-        if let Some(avatar) = Avatar::animated_from_friendly(&object)? {
-            avatars.push(definition(avatar, object)?);
+        if let Some(avatar) = definition(object)? {
+            // Copy the source row so optional and unknown fields survive exactly as exported.
+            avatars.push((avatar, serde_json::from_slice::<Value>(&line)?));
         }
         if avatars.len() > MAX_AVATARS {
             return Err("avatar definition limit exceeded".into());
@@ -175,7 +155,9 @@ pub(super) fn definitions(directory: &Path, snapshot: &Snapshot) -> Result<Vec<D
     if snapshot.object_count != Some(count) {
         return Err("avatar source object count mismatch".into());
     }
-    avatars.sort_by_key(|avatar| avatar.id);
+    avatars.sort_by_key(|(avatar, _)| avatar.id);
+    let (avatars, rows): (Vec<_>, Vec<_>) = avatars.into_iter().unzip();
+    write_json(&bundle.join("avatars.json"), &rows)?;
     log::info!(
         "Loaded {} avatar definitions from {count} objects",
         avatars.len()
@@ -183,25 +165,21 @@ pub(super) fn definitions(directory: &Path, snapshot: &Snapshot) -> Result<Vec<D
     Ok(avatars)
 }
 
-/// Preserve export-specific names, original fields, and archive paths around library metadata.
-fn definition(avatar: Avatar, object: FriendlyObject) -> Result<Definition> {
-    let mut properties = serde_json::to_value(&object.mtgo)?;
-    if let Some(effect) = object.appearance.premium_effect {
-        // Keep the archive's legacy property alongside its numeric effect discriminator.
-        properties["PREMIUM_EFFECT"] = json!(effect.id.to_string());
-    }
-    Ok(Definition {
+/// Resolve effect IDs and texture paths without adding them to the catalog row.
+fn definition(object: FriendlyObject) -> Result<Option<Definition>> {
+    let Some(avatar) = Avatar::animated_from_friendly(&object)? else {
+        return Ok(None);
+    };
+    Ok(Some(Definition {
         id: avatar.id(),
         name: object.name.ok_or("missing avatar name")?,
-        art_id: avatar.art_id(),
         premium_effect: avatar.premium_effect(),
-        properties,
         assets: avatar
             .asset_paths()
             .into_iter()
             .map(|path| format!("textures/{path}"))
             .collect(),
-    })
+    }))
 }
 
 /// Restrict remote locations and upgrade the publisher's HTTP graphics endpoint.
@@ -456,14 +434,13 @@ pub(super) fn generate(
     directory: &Path,
     assemblies: Assemblies<'_>,
     snapshot: &Snapshot,
-    avatars: &[Definition],
     artwork: &ArtworkResolver,
 ) -> Result<AnimatedAvatarsMetadata> {
     let staging = Staging::new(directory)?;
     let bundle = staging.path.join("bundle");
     fs::create_dir(&bundle)?;
     fs::create_dir(bundle.join("webp"))?;
-    write_json(&bundle.join("avatars.json"), &avatars)?;
+    let avatars = archive_avatars(directory, snapshot, &bundle)?;
     let root = artwork.art_root_url();
     let extractor = ilspy::Config::load()?;
     let mut sources = Vec::new();
@@ -476,7 +453,7 @@ pub(super) fn generate(
         log::info!("Installed the avatar source extractor");
         sources = decompile_sources(directory, &bundle, assemblies, &tool)?;
         log::info!("Capturing textures for {} avatars", avatars.len());
-        assets = texture::capture_textures(&bundle, avatars, root)?;
+        assets = texture::capture_textures(&bundle, &avatars, root)?;
         log::info!("Finished texture capture for {} paths", assets.len());
         log::info!("Loading avatar effects from captured assemblies");
         catalog = Catalog::load(&bundle, avatars.iter().map(|avatar| avatar.premium_effect))?;
@@ -491,7 +468,7 @@ pub(super) fn generate(
     let mut rows = Vec::new();
     let mut counts = [0_usize; 3];
     let mut progress = Progress::new("Rendering avatars", avatars.len());
-    for avatar in avatars {
+    for avatar in &avatars {
         // Each source definition contributes exactly one explicit completion status.
         progress.set_message(&format!("{}: {}", avatar.id, avatar.name));
         let mut row =
@@ -613,7 +590,7 @@ mod tests {
     /// Create a completed synthetic snapshot without depending on a client version.
     fn synthetic_snapshot(count: usize) -> Result<Snapshot> {
         Ok(serde_json::from_value(json!({
-            "schema_version": 3,
+            "schema_version": crate::SCHEMA_VERSION,
             "deployment_url": "https://publisher.test/MTGO.application",
             "application_manifest_url": "https://publisher.test/future/MTGO.exe.manifest",
             "application_version": "99.1.2.3",
@@ -718,51 +695,59 @@ mod tests {
             json!({"id": 7, "name": "Double texture avatar", "art_id": 123, "types": ["Vanguard"], "appearance": {"premium_effect": {"id": 24, "name": "TRKEnergize"}}, "mtgo": {}}),
         ];
         synthetic_catalog(&stage.path, &rows)?;
-        let avatars = definitions(&stage.path, &synthetic_snapshot(rows.len())?)?;
+        let avatars = archive_avatars(&stage.path, &synthetic_snapshot(rows.len())?, &stage.path)?;
         assert_eq!(
             avatars.iter().map(|avatar| avatar.id).collect::<Vec<_>>(),
             [7, 16701, 156681]
         );
         assert_eq!(avatars[0].premium_effect, 24);
-        assert_eq!(avatars[0].properties["PREMIUM_EFFECT"], "24");
         assert_eq!(avatars[0].assets.len(), 6);
         assert_eq!(avatars[1].premium_effect, 999);
         assert_eq!(avatars[1].assets.len(), 6);
         assert!(avatars[1].assets[0].ends_with("00017_avatar.jpg"));
         assert!(avatars[2].assets[0].ends_with("156681c_avatar.jpg"));
-        assert_eq!(avatars[2].properties["UNKNOWN_PROPERTY"], "preserve");
-        assert!(definitions(&stage.path, &synthetic_snapshot(rows.len() + 1)?).is_err());
+        let saved: Vec<Value> =
+            serde_json::from_reader(File::open(stage.path.join("avatars.json"))?)?;
+        assert_eq!(
+            saved
+                .iter()
+                .map(|row| row["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            [7, 16701, 156681]
+        );
+        assert_eq!(saved[2]["mtgo"]["UNKNOWN_PROPERTY"], "preserve");
+        let wrong_count = synthetic_snapshot(rows.len() + 1)?;
+        assert!(archive_avatars(&stage.path, &wrong_count, &stage.path).is_err());
         Ok(())
     }
 
-    /// Normal exports and legacy attachment use identical typed avatar interpretation.
+    /// Both catalog versions keep their own fields and select the same renderer inputs.
     #[test]
-    fn resolved_and_saved_definitions_are_identical() -> Result<()> {
-        let application = mtgoxml::Deployment::from_bytes(
-            "https://patch.example/client/MTGO.application",
-            include_bytes!("../../../../fixtures/synthetic/unmapped.application"),
-        )?
-        .with_application_bytes(include_bytes!(
-            "../../../../fixtures/synthetic/resources.exe.manifest"
-        ))?;
-        let mut database = application.card_database();
-        database.insert(&application, mtgoxml::carddata::CardDataFile::parse(r#"<CardSet id="TEST">
-          <DigitalObject DigitalObjectCatalogID="DOC_10"><CARDNAME_STRING value="Avatar"/><IS_VANGUARD value="2"/><PREMIUM_EFFECT value="24"/><ARTID value="0"/><UNKNOWN><FLAG/><TEXT value="001"/></UNKNOWN></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_11"><CARDNAME_STRING value="Ordinary card"/><PREMIUM_EFFECT value="24"/></DigitalObject>
-          <DigitalObject DigitalObjectCatalogID="DOC_12"><CARDNAME_STRING value="Static avatar"/><IS_VANGUARD value="2"/><ARTID value="invalid"/></DigitalObject>
-        </CardSet>"#)?)?;
-        let resolved = collect_definitions(&database)?;
-        let rows = database
-            .objects()
-            .map(|object| Ok(serde_json::to_value(object?.friendly()?)?))
-            .collect::<Result<Vec<_>>>()?;
+    fn archive_matches_the_source_catalog() -> Result<()> {
         let stage = Staging::new(&std::env::temp_dir())?;
-        synthetic_catalog(&stage.path, &rows)?;
-        let saved = definitions(&stage.path, &synthetic_snapshot(database.len())?)?;
-        assert_eq!(
-            serde_json::to_value(resolved)?,
-            serde_json::to_value(saved)?
-        );
+        let current = json!({
+            "id": 10, "name": "Avatar", "set": "TEST", "foil": false,
+            "art_url": "https://example.test/avatar.jpg", "types": ["Vanguard"],
+            "appearance": {"premium_effect": {"id": 24, "name": "TRKEnergize"}},
+            "mtgo": {"UNKNOWN": {"FLAG": true, "TEXT": "001"}}, "future": "keep"
+        });
+        let previous = json!({
+            "id": 10, "name": "Avatar", "set": "TEST", "foil": false,
+            "mtgo": {"IS_VANGUARD": true, "PREMIUM_EFFECT": "024"}
+        });
+        let archive = |version, row: Value| -> Result<Vec<Definition>> {
+            let mut snapshot = synthetic_snapshot(1)?;
+            snapshot.schema_version = version;
+            synthetic_catalog(&stage.path, std::slice::from_ref(&row))?;
+            let definitions = archive_avatars(&stage.path, &snapshot, &stage.path)?;
+            let saved: Vec<Value> =
+                serde_json::from_reader(File::open(stage.path.join("avatars.json"))?)?;
+            assert_eq!(saved, [row]);
+            Ok(definitions)
+        };
+        let avatars = archive(crate::SCHEMA_VERSION, current)?;
+        assert_eq!(avatars[0].premium_effect, 24);
+        assert_eq!(avatars, archive(3, previous)?);
         Ok(())
     }
 
@@ -772,10 +757,10 @@ mod tests {
         let stage = Staging::new(&std::env::temp_dir())?;
         let malformed = json!({"id": 3, "name": "Malformed", "mtgo": {"IS_VANGUARD": "1", "PREMIUM_EFFECT": "1", "ARTID": "not an integer"}});
         synthetic_catalog(&stage.path, &[malformed])?;
-        assert!(definitions(&stage.path, &synthetic_snapshot(1)?).is_err());
+        assert!(archive_avatars(&stage.path, &synthetic_snapshot(1)?, &stage.path).is_err());
         let duplicate = json!({"id": 3, "name": "Duplicate", "mtgo": {"IS_VANGUARD": "1", "PREMIUM_EFFECT": "1"}});
         synthetic_catalog(&stage.path, &[duplicate.clone(), duplicate])?;
-        assert!(definitions(&stage.path, &synthetic_snapshot(2)?).is_err());
+        assert!(archive_avatars(&stage.path, &synthetic_snapshot(2)?, &stage.path).is_err());
         Ok(())
     }
 
