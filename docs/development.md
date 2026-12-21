@@ -25,9 +25,8 @@ dependency features cannot enable HTTP or serialization during that check.
 
 CI tests the library with Rust 1.85 and the complete workspace with Rust 1.88 and stable on Ubuntu 26.04, macOS, and Windows.
 Separate jobs cover minimum compiler support, coverage, documentation, and release tooling. The standalone compiler compatibility job selects the public library.
-The Evenflow GitHub Action
-must pass before release and the required `Success` check. Renovate tracks the
-pinned action and binary versions.
+The release job and the required `Success` check depend on the Evenflow GitHub Action.
+Renovate updates the action SHA and release tag together. The action installs the matching binary.
 
 The Ubuntu stable Rust job enables `MTGOXML_TEST_EGL=1` in the existing all-feature
 test suite. This requires the actual headless shader test to pass and feeds the
