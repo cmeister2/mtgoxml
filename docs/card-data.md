@@ -100,6 +100,11 @@ mana values, colors, rarities, and flags. The `mtgo` map retains unpromoted
 fields and unfamiliar values, including nested groups and numeric-looking text.
 The projection makes no network requests.
 
+The optional [`NameToken`] holds the `MA_CTOKEN_*` symbol from `CARDNAME_TOKEN`.
+The exporter adds its unsigned ID when the matching client defines the symbol.
+Printings with different display names can share a token. Each [`FaceAttributes`]
+group uses its own token.
+
 The `object_type` field contains the original MTGO code, such as `CARD` or `TCKT`.
 The `types` list contains the enabled [`CardType`] values in declaration order.
 For example, an artifact creature token has both `Artifact` and `Creature`.
@@ -151,7 +156,7 @@ and `premium_effect`. [`Layout`] groups `form_factor`, `title_icon`, `text_posit
 `face`, and `modal_hint`. Each field is independent. For example, a title icon
 can appear without a form factor. JSON omits each group when it is empty.
 
-For client enums, the library supplies the ID. The exporter adds the name
+For appearance and layout enums, the library supplies the ID. The exporter adds the name
 when the matching client defines it.
 The same ID can mean different things in different client versions.
 

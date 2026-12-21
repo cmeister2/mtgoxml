@@ -179,6 +179,38 @@ pub struct Component {
     pub version: Option<String>,
 }
 
+/// A card name in MTGO's `MagicCardNameToken` enum, shared across printings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NameToken {
+    /// The unsigned ID from the matching client version, when available.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub id: Option<u32>,
+    /// The original `MA_CTOKEN_*` symbol from `CARDNAME_TOKEN`.
+    pub name: String,
+}
+
+impl NameToken {
+    /// Keep unfamiliar codes and malformed symbols in the source map.
+    fn take_from(fields: &mut BTreeMap<String, FriendlyValue>) -> Option<Self> {
+        let FriendlyValue::Text(name) = fields.get("CARDNAME_TOKEN")? else {
+            return None;
+        };
+        let suffix = name.strip_prefix("MA_CTOKEN_")?;
+        if suffix.is_empty()
+            || !suffix
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        {
+            return None;
+        }
+        Some(Self {
+            id: None,
+            name: take_text(fields, "CARDNAME_TOKEN")?,
+        })
+    }
+}
+
 /// Define distinct Rust types for IDs that belong to different client enums.
 macro_rules! client_enum {
     ($(#[$doc:meta])* $name:ident: $id:ty) => {
@@ -368,6 +400,9 @@ pub struct FriendlyObject {
     /// `CARDNAME_STRING`, retaining an explicitly empty display name.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub name: Option<String>,
+    /// The internal name shared across printings, independent of the display name.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub name_token: Option<NameToken>,
     /// `ARTIST_NAME_STRING`, retaining the source's spelling and punctuation.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub artist: Option<String>,
@@ -523,8 +558,8 @@ impl ResolvedObject<'_> {
     /// See [`FriendlyObject`] for the complete property mapping. A text
     /// `CARDSETNAME_STRING` supplies the set code. If it is absent or has another
     /// representation, the source fragment supplies the set code.
-    /// The catalog supplies IDs for client enums. To add names, use the
-    /// enum declarations from the same client version.
+    /// The catalog supplies a symbol for `name_token` and IDs for appearance
+    /// and layout enums. The matching client supplies the other half of each pair.
     ///
     /// Successfully promoted fields, including `IS_FOIL`, are removed from the
     /// retained MTGO map. Unfamiliar optional values stay there unchanged.
@@ -583,6 +618,7 @@ impl ResolvedObject<'_> {
         Ok(FriendlyObject {
             id: self.id(),
             name,
+            name_token: NameToken::take_from(&mut mtgo),
             artist,
             rules_text,
             flavor_text,

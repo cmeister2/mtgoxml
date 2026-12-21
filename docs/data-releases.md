@@ -52,8 +52,8 @@ end with LF. Newlines inside strings are escaped, so each record stays on one
 physical line:
 
 ```jsonl
-{"id":33914,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
-{"id":33915,"name":"Mystical Tutor","artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{}}
+{"id":33914,"name":"Mystical Tutor","name_token":{"id":538254948,"name":"MA_CTOKEN_MYSTICAL_TUTOR"},"artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
+{"id":33915,"name":"Mystical Tutor","name_token":{"id":538254948,"name":"MA_CTOKEN_MYSTICAL_TUTOR"},"artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -62,6 +62,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | Source property | JSON field | Value |
 | --- | --- | --- |
 | `CARDNAME_STRING` | `name` | Display name |
+| `CARDNAME_TOKEN` | `name_token` | `MagicCardNameToken` symbol and optional unsigned ID |
 | `ARTIST_NAME_STRING` | `artist` | Artist text |
 | `ARTID` | `art_id` | Unsigned integer |
 | `CARDTEXTURE_NUMBER` | `texture_id` | Unsigned integer that identifies this object for texture references |
@@ -115,6 +116,13 @@ engine values `POWER` and `TOUGHNESS`, and unrecognized nested groups. Raw
 values remain strings, presence flags serialize as `true`, and groups as objects.
 Mana and rules text retain MTGO's formatting; they are not converted to Scryfall
 notation or plain Oracle text.
+
+The `name_token.name` field holds MTGO's internal `MA_CTOKEN_*` symbol.
+The exporter looks up `name_token.id` in the matching client's
+`MagicCardNameToken` enum. If the manifest omits the assembly or the enum
+lacks the symbol, only `name_token.name` appears. Printings with different
+display names can share a token. Room doors, prototypes, and flipped faces
+use their own symbols.
 
 The `types` array lists enabled types in the order Kindred, Artifact,
 Enchantment, Land, Creature, Planeswalker, Battle, Instant, Sorcery, Conspiracy,
@@ -184,7 +192,7 @@ If the name is missing or is not text, both source fields stay in `mtgo`
 when present.
 
 The exporter omits `appearance` or `layout` when that group is empty.
-Client enum fields have an integer `id` and an optional string `name`.
+The enum fields in these groups have an integer `id` and an optional string `name`.
 The exporter reads the names from the manifest-verified
 `Mtgo.Shared.Parser.Attributes.dll` for this client version.
 The same ID can have a different name in another client version.
@@ -455,8 +463,9 @@ set of targets. If a record includes `relationships`, the browser compares
 the exported links with any retained source references. Older records with
 both `mtgo.CLONE_ID` and `relationships.clone_of` must identify the same base.
 
-Schema 3 stores the properties from `DIGITAL_OBJECT_TYPE_CODE_STRING` through
-`MODAL_FACE_HINTTEXT_STRING` in the table above under their original names in `mtgo`.
+Schema 3 keeps `CARDNAME_TOKEN` in `mtgo`. It also keeps the properties from
+`DIGITAL_OBJECT_TYPE_CODE_STRING` through `MODAL_FACE_HINTTEXT_STRING` in
+the table above under their original names in `mtgo`.
 Schema 4 moves recognized values out of `mtgo` without duplicating them.
 For example, read `appearance.frame_style.id` instead of parsing `mtgo.FRAMESTYLE`.
 The browser and avatar commands accept both schemas. A fresh export from a

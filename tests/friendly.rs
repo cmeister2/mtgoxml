@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mtgoxml::Deployment;
 use mtgoxml::carddata::{
     CardDataFile, CardDatabase, CardFace, CardType, Color, Error, FrameStyle, FriendlyObject,
-    FriendlyValue, PremiumEffect, Rarity, Supertype, Watermark,
+    FriendlyValue, NameToken, PremiumEffect, Rarity, Supertype, Watermark,
 };
 
 /// Build a database bound to a synthetic application without fetching any resources.
@@ -68,11 +68,54 @@ fn promotes_recognized_fields_without_duplicate_source_keys() {
     assert_eq!(object.rarity, Some(Rarity::Mythic));
     assert!(object.foil);
     assert_eq!(
-        object.mtgo,
-        BTreeMap::from([(
-            "CARDNAME_TOKEN".into(),
-            FriendlyValue::Text("MA_CTOKEN_MYSTICAL_TUTOR".into())
-        )])
+        object.name_token,
+        Some(NameToken {
+            id: None,
+            name: "MA_CTOKEN_MYSTICAL_TUTOR".into(),
+        })
+    );
+    assert!(object.mtgo.is_empty());
+}
+
+/// Only symbolic card names move out of the original property map.
+#[test]
+fn unfamiliar_name_tokens_keep_their_source_form() {
+    for field in [
+        "<CARDNAME_TOKEN/>",
+        "<CARDNAME_TOKEN><NESTED/></CARDNAME_TOKEN>",
+        r#"<CARDNAME_TOKEN value=""/>"#,
+        r#"<CARDNAME_TOKEN value="001"/>"#,
+        r#"<CARDNAME_TOKEN value="MA_CTOKEN_"/>"#,
+        r#"<CARDNAME_TOKEN value="MA_CTOKEN_BAD NAME"/>"#,
+    ] {
+        // Preserve every unrecognized value for callers that use the raw properties.
+        let object = project(field).unwrap();
+        assert!(object.name_token.is_none());
+        assert!(object.mtgo.contains_key("CARDNAME_TOKEN"));
+    }
+}
+
+/// A flipped face carries its own name token even when the parent has none.
+#[cfg(feature = "serde")]
+#[test]
+fn name_tokens_round_trip_without_the_client_assembly() {
+    let object = project(
+        r#"<FLIP_CARD/><FLIPPED_ATTRIBUTES_LIST>
+        <CARDNAME_STRING value="Kenzo the Hardhearted"/>
+        <CARDNAME_TOKEN value="MA_CTOKEN_KENZO_THE_HARDHEARTED"/>
+        </FLIPPED_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    let json = serde_json::to_value(&object).unwrap();
+    assert!(json.get("name_token").is_none());
+    assert_eq!(
+        json["flipped"]["name_token"],
+        serde_json::json!({"name":"MA_CTOKEN_KENZO_THE_HARDHEARTED"})
+    );
+    assert_eq!(json["flipped"]["mtgo"], serde_json::json!({}));
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        object
     );
 }
 
