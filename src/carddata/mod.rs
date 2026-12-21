@@ -11,9 +11,9 @@ mod set_metadata;
 pub use database::{CardDatabase, CardView, ResolvedObject, ResolvedValue};
 pub use error::Error;
 pub use friendly::{
-    Appearance, BorderColor, CardFace, CardType, Color, Component, FormFactor, FrameStyle,
-    FriendlyObject, FriendlyValue, Layout, Level, LevelUp, PremiumEffect, Rarity, SecurityStamp,
-    Supertype, TextPosition, TitleIcon, Watermark,
+    Appearance, BorderColor, CardFace, CardType, Color, Component, FaceAttributes, FormFactor,
+    FrameStyle, FriendlyObject, FriendlyValue, Layout, Level, LevelUp, PremiumEffect, Rarity, Room,
+    SecurityStamp, Supertype, TextPosition, TitleIcon, Watermark,
 };
 pub use model::{CardDataFile, CardSet, CatalogId, DigitalObject, FieldValue, LookupTable};
 pub use relationships::{RelationshipIndex, Relationships};

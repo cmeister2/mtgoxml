@@ -66,6 +66,12 @@ const shards = {
         { counters_needed: 4, range: "4+", power: 4, toughness: 4, rules_text: "" },
       ] },
     })],
+    "Grand Entryway // Elegant Rotunda": [card(129941, "Grand Entryway // Elegant Rotunda", {
+      room: {
+        left: { name: "Grand Entryway", mana_cost: "1W", rules_text: "Create a 1/1 Glimmer.", mtgo: {} },
+        right: { name: "Elegant Rotunda", mana_cost: "2W", rules_text: "Put a +1/+1 counter.", mtgo: {} },
+      },
+    })],
     "Testing Bundle": [card(701, "Testing Bundle", {
       mtgo: { DIGITAL_OBJECT_TYPE_CODE_STRING: "BSTR" },
       rules_text: "A [b]Toolkit [i]contents[/i][/b] description. [u]Unknown[/u] [/b] <Token.Name=Faction>.",
@@ -136,6 +142,7 @@ const index = [
   ["Avatar - Congress", 3, 1], ["Life from the Loam", 3, 1],
   ["Emeria's Call", 3, 1], ["Emeria, Shattered Skyclave", 3, 1],
   ["Guul Draz Assassin", 3, 1],
+  ["Grand Entryway // Elegant Rotunda", 3, 1],
   ...Object.values(meld).map(({ name, shard }) => [name, shard, 1]),
 ];
 const manifest = {
@@ -243,6 +250,20 @@ test("level up shows the cost and all three stages in order", async ({ page }) =
   await expect(page.locator('#card-fields dt:text-is("Level up cost") + dd').getByRole("img")).toHaveCount(2);
   await chooseName(page, "Mystical Tutor");
   await expect(stats).toHaveCount(0);
+});
+
+test("Room doors show each name, mana cost and rules together", async ({ page }) => {
+  await openCatalog(page);
+  await chooseName(page, "Grand Entryway // Elegant Rotunda");
+  const left = page.locator('#card-fields dt:text-is("Left door") + dd');
+  const right = page.locator('#card-fields dt:text-is("Right door") + dd');
+  await expect(left).toContainText("Grand Entryway");
+  await expect(left.getByRole("img")).toHaveCount(2);
+  await expect(right).toContainText("Elegant Rotunda");
+  await expect(right).toContainText("Put a +1/+1 counter.");
+  await chooseName(page, "Mystical Tutor");
+  await expect(left).toHaveCount(0);
+  await expect(right).toHaveCount(0);
 });
 
 test("shows promoted fields and schema 3 statistics without rewriting source records", async ({ page }) => {

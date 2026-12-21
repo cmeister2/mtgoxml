@@ -390,6 +390,96 @@ fn level_up_json_round_trips() {
     );
 }
 
+/// The two doors keep separate names, costs and source properties.
+#[test]
+fn room_does_not_merge_the_doors_or_inherit_parent_fields() {
+    let object = project(
+        r#"<IS_ROOM value="1"/><MANA_COST_STRING value="3WW"/>
+        <LEFT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING value="Grand Entryway"/>
+          <MANA_COST_STRING value="1W"/><CONVERTED_MANA_COST value="2"/>
+          <COLOR value="COLOR_WHITE"/><CARDNAME_TOKEN value="001"/>
+        </LEFT_HALF_ATTRIBUTES_LIST>
+        <RIGHT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING value="Elegant Rotunda"/>
+          <REAL_ORACLETEXT_STRING value=""/><CONVERTED_MANA_COST value="X"/>
+          <CARDNAME_TOKEN value="002"/><UNKNOWN><FLAG/></UNKNOWN>
+        </RIGHT_HALF_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    let room = object.room.unwrap();
+    assert_eq!(object.mana_cost.as_deref(), Some("3WW"));
+    assert_eq!(room.left.name.as_deref(), Some("Grand Entryway"));
+    assert_eq!(room.left.mana_cost.as_deref(), Some("1W"));
+    assert_eq!(room.left.mana_value, Some(2));
+    assert_eq!(room.left.colors, Some(vec![Color::White]));
+    assert_eq!(
+        room.left.mtgo["CARDNAME_TOKEN"],
+        FriendlyValue::Text("001".into())
+    );
+    assert_eq!(room.right.name.as_deref(), Some("Elegant Rotunda"));
+    assert!(room.right.mana_cost.is_none());
+    assert_eq!(room.right.rules_text.as_deref(), Some(""));
+    assert!(room.right.mana_value.is_none());
+    assert_eq!(
+        room.right.mtgo["CONVERTED_MANA_COST"],
+        FriendlyValue::Text("X".into())
+    );
+    assert_eq!(
+        room.right.mtgo["CARDNAME_TOKEN"],
+        FriendlyValue::Text("002".into())
+    );
+    assert!(matches!(
+        room.right.mtgo["UNKNOWN"],
+        FriendlyValue::Fields(_)
+    ));
+    assert!(object.mtgo.is_empty());
+}
+
+/// A missing or malformed second door leaves the entire source representation intact.
+#[test]
+fn room_requires_two_named_groups() {
+    for right in [
+        "",
+        "<RIGHT_HALF_ATTRIBUTES_LIST/>",
+        "<RIGHT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING/></RIGHT_HALF_ATTRIBUTES_LIST>",
+    ] {
+        let object = project(&format!(
+            r#"<IS_ROOM/><LEFT_HALF_ATTRIBUTES_LIST>
+            <CARDNAME_STRING value="Left"/></LEFT_HALF_ATTRIBUTES_LIST>{right}"#
+        ))
+        .unwrap();
+        assert!(object.room.is_none());
+        assert!(object.mtgo.contains_key("IS_ROOM"));
+        assert!(object.mtgo.contains_key("LEFT_HALF_ATTRIBUTES_LIST"));
+        assert_eq!(
+            object.mtgo.contains_key("RIGHT_HALF_ATTRIBUTES_LIST"),
+            !right.is_empty()
+        );
+    }
+}
+
+/// JSON uses two independent objects without synthetic catalog IDs.
+#[cfg(feature = "serde")]
+#[test]
+fn room_json_round_trips() {
+    let object = project(
+        r#"<IS_ROOM/>
+        <LEFT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING value="Left"/></LEFT_HALF_ATTRIBUTES_LIST>
+        <RIGHT_HALF_ATTRIBUTES_LIST><CARDNAME_STRING value="Right"/></RIGHT_HALF_ATTRIBUTES_LIST>"#,
+    )
+    .unwrap();
+    let json = serde_json::to_value(&object).unwrap();
+    assert_eq!(
+        json["room"],
+        serde_json::json!({
+            "left":{"name":"Left","mtgo":{}}, "right":{"name":"Right","mtgo":{}}
+        })
+    );
+    assert_eq!(
+        serde_json::from_value::<FriendlyObject>(json).unwrap(),
+        object
+    );
+}
+
 /// The owned view retains clone overrides and every unpromoted nested value form.
 #[test]
 fn clone_inheritance_and_nested_source_fields_are_preserved() {
