@@ -52,8 +52,8 @@ end with LF. Newlines inside strings are escaped, so each record stays on one
 physical line:
 
 ```jsonl
-{"id":33914,"name":"Mystical Tutor","name_token":{"id":538254948,"name":"MA_CTOKEN_MYSTICAL_TUTOR"},"artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
-{"id":33915,"name":"Mystical Tutor","name_token":{"id":538254948,"name":"MA_CTOKEN_MYSTICAL_TUTOR"},"artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{}}
+{"id":33914,"name":"Mystical Tutor","name_token":{"id":538254948,"name":"MA_CTOKEN_MYSTICAL_TUTOR"},"artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":false,"object_type":"CARD","types":["Instant"],"should_work":true,"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"mtgo":{}}
+{"id":33915,"name":"Mystical Tutor","name_token":{"id":538254948,"name":"MA_CTOKEN_MYSTICAL_TUTOR"},"artist":"David O’Connor","set":"V09","art_id":1982,"mana_value":1,"colors":["U"],"rarity":"mythic","foil":true,"object_type":"CARD","types":["Instant"],"should_work":true,"appearance":{"frame_style":{"id":3,"name":"Modern"},"watermark":{"id":0,"name":"None"},"premium_effect":{"id":1,"name":"TraditionalFoil"}},"relationships":{"clone_of":33914},"mtgo":{}}
 ```
 
 The illustrated records are abbreviated. Lookup references and clone inheritance
@@ -90,6 +90,7 @@ are resolved before the library's friendly projection assigns these aliases:
 | `ALT_NAME_STRING` | `alternate_name` | Alternate display name |
 | `INTERCHANGEABLE_NAME_STRING` | `interchangeable_name` | Name of an interchangeable card |
 | `UNTRADABLE` | `untradable` | Optional boolean |
+| `SHOULDWORK` | `should_work` | Optional boolean |
 | `STARTING_HAND_SIZE_CHANGE` | `hand_modifier` | Signed integer |
 | `STARTING_LIFE_TOTAL_CHANGE` | `life_modifier` | Signed integer |
 | `IS_BASICLAND`, `IS_LEGENDARY`, `HAS_SNOW_TYPE`, `IS_ENCHANT_WORLD` | `supertypes` | Basic, Legendary, Snow, World in that order |
@@ -178,9 +179,12 @@ The group has its own `rules_text`. The exporter leaves `POWER` and
 `TOUGHNESS` in `flipped.mtgo` and omits `power_toughness` when the group
 lacks a printed value.
 
-For `promo` and `untradable`, a presence flag or a positive integer
-means true. Zero and negative integers mean false. Both starting modifiers
-preserve an explicit zero. For example, Avatar - Grinning Demon has
+For `promo`, `untradable`, and `should_work`, a presence flag or a positive integer
+means true. Zero and negative integers mean false. The `should_work` field
+reports MTGO's own flag. It does not establish format legality or playability.
+
+Both starting modifiers preserve an explicit zero. For example,
+Avatar - Grinning Demon has
 `"types":["Vanguard"]`, `"hand_modifier":-1`, and `"life_modifier":-2`.
 
 The `promo_label` field is independent of `promo`. For example, Captured by the

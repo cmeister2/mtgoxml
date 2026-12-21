@@ -520,6 +520,9 @@ pub struct FriendlyObject {
     /// `UNTRADABLE`, true for a presence flag or a positive integer.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub untradable: Option<bool>,
+    /// MTGO's `SHOULDWORK` flag, true for a presence flag or a positive integer.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub should_work: Option<bool>,
     /// `STARTING_HAND_SIZE_CHANGE`, including a change of zero.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub hand_modifier: Option<i32>,
@@ -605,6 +608,7 @@ impl ResolvedObject<'_> {
         let alternate_name = take_text(&mut mtgo, "ALT_NAME_STRING");
         let interchangeable_name = take_text(&mut mtgo, "INTERCHANGEABLE_NAME_STRING");
         let untradable = take_integer_flag(&mut mtgo, "UNTRADABLE");
+        let should_work = take_integer_flag(&mut mtgo, "SHOULDWORK");
         let supertypes = types::take_supertypes(&mut mtgo);
         let types = types::take_types(&mut mtgo);
         let subtypes = types::take_subtypes(&mut mtgo, &types);
@@ -653,6 +657,7 @@ impl ResolvedObject<'_> {
             alternate_name,
             interchangeable_name,
             untradable,
+            should_work,
             hand_modifier,
             life_modifier,
             appearance: Appearance::take_from(&mut mtgo),

@@ -146,9 +146,10 @@ The optional `color_indicator` list records only the printed `COLOR_INDICATOR`.
 An explicit colorless indicator gives an empty list. An absent or unrecognized
 indicator gives `None`, even when `colors` or `color_identity` is present.
 
-The optional `promo` and `untradable` flags accept a presence flag
+The optional `promo`, `untradable`, and `should_work` flags accept a presence flag
 or a signed integer. A presence flag or a positive integer means true.
-An absent flag stays absent. The signed `hand_modifier` and `life_modifier`
+Zero and negative integers mean false. An absent flag stays absent.
+The signed `hand_modifier` and `life_modifier`
 fields distinguish an explicit zero from a missing value.
 
 [`Appearance`] groups `frame_style`, `watermark`, `security_stamp`, `border_color`,
