@@ -45,7 +45,7 @@ jobs:
         run: cargo build --locked --release -p mtgoxml-export
       - name: Find the MTGO export
         id: mtgo_export
-        uses: cardinalby/git-get-release-action@2ab178299eecb253f820dcf2cce11f62be1178f7 # v1
+        uses: cardinalby/git-get-release-action@2ab178299eecb253f820dcf2cce11f62be1178f7 # 1.2.6
         with:
           releaseNameRegEx: '^MTGO card data [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
           draft: 'false'
