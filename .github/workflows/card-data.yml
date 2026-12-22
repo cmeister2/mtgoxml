@@ -32,7 +32,7 @@ jobs:
         run: target/release/mtgoxml-export probe snapshot
       - name: Check for a published snapshot
         id: release
-        uses: cardinalby/git-get-release-action@2ab178299eecb253f820dcf2cce11f62be1178f7 # v1
+        uses: cardinalby/git-get-release-action@2ab178299eecb253f820dcf2cce11f62be1178f7 # 1.2.6
         with:
           tag: ${{ steps.manifest.outputs.tag }}
           draft: 'false'
