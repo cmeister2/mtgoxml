@@ -232,9 +232,9 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clickonce"
-version = "0.2.0"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ebad3e2fffac24bdf64aa59dc13d5948740b139e6fae657566d3a68c7c9974e4"
+checksum = "b9951e3a482151caa96e3c65a7133cc59f0817ca61b03afacb6a9c699969bc3c"
 dependencies = [
  "base64",
  "roxmltree",
